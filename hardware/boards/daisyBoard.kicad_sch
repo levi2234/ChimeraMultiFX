@@ -13198,7 +13198,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "100u"
+		(property "Value" "100uF"
 			(at 454.66 182.2449 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13209,7 +13209,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 450.85 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -18343,7 +18343,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "100u"
+		(property "Value" "100uF"
 			(at 397.51 164.4649 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -18354,7 +18354,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
 			(at 393.7 163.83 0)
 			(hide yes)
 			(show_name no)
@@ -19141,7 +19141,7 @@
 				)
 			)
 		)
-		(property "Value" "20K"
+		(property "Value" "15K"
 			(at 396.24 115.824 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -23947,7 +23947,7 @@
 				)
 			)
 		)
-		(property "Value" "20K"
+		(property "Value" "15K"
 			(at 533.4 115.824 90)
 			(show_name no)
 			(do_not_autoplace no)
