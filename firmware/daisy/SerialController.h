@@ -1,5 +1,6 @@
 #pragma once
 #include "daisy_seed.h"
+#include "util/scopedirqblocker.h"
 #include "util/CpuLoadMeter.h"
 #include "Router.h"
 #include "include/core/SerialTransport.h"
@@ -11,6 +12,7 @@
 #include <cstdlib>
 #include <cstdarg>
 #include <cmath>
+#include <cctype>
 
 // =============================================================================
 // SerialController — Human-readable UART command interface
@@ -57,29 +59,14 @@ public:
         usb_ = usb;
         uart_ = uart;
         transport_.Init(usb, uart);
-        buf_pos_ = 0;
+        ResetFrame(direct_frame_);
+        ResetFrame(usb_frame_);
+        ResetFrame(uart_frame_);
     }
 
-    // Feed one character at a time (call from main loop)
+    // Direct callers retain the legacy behavior of replying on every transport.
     void Feed(char c) {
-        if (c == '\n' || c == '\r') {
-            if (discarding_frame_) {
-                discarding_frame_ = false;
-                buf_pos_ = 0;
-            } else if (buf_pos_ > 0) {
-                buf_[buf_pos_] = '\0';
-                Execute(buf_);
-                buf_pos_ = 0;
-            }
-        } else if (discarding_frame_) {
-            return;
-        } else if (buf_pos_ < MAX_CMD_LEN - 1) {
-            buf_[buf_pos_++] = c;
-        } else {
-            framing_error_count_++;
-            discarding_frame_ = true;
-            buf_pos_ = 0;
-        }
+        FeedFrame(c, direct_frame_, SerialTransport::ReplyTarget::Both);
     }
 
     void ProcessPendingActions() {
@@ -94,12 +81,9 @@ public:
     void ProcessPendingUart() {
         const bool receive_restarted = transport_.MaintainUartReceive();
         const bool receive_overflowed = transport_.TakeRxOverflow();
-        if (receive_restarted || receive_overflowed) {
-            buf_pos_ = 0;
-            discarding_frame_ = false;
-        }
+        if (receive_restarted || receive_overflowed) ResetFrame(uart_frame_);
         if (receive_overflowed) framing_error_count_++;
-        transport_.ProcessPending(HandleTransportByte, this);
+        transport_.ProcessPending(HandleUartByte, this);
     }
 
     void QueueUartBytes(const uint8_t* data, size_t size) {
@@ -123,13 +107,12 @@ public:
             usb_rx_tail_ = usb_rx_head_;
             usb_rx_overflowed_ = false;
             framing_error_count_++;
-            buf_pos_ = 0;
-            discarding_frame_ = false;
+            ResetFrame(usb_frame_);
         }
         while (usb_rx_tail_ != usb_rx_head_) {
             const char byte = static_cast<char>(usb_rx_queue_[usb_rx_tail_]);
             usb_rx_tail_ = static_cast<uint16_t>((usb_rx_tail_ + 1) % USB_RX_QUEUE_LEN);
-            Feed(byte);
+            FeedFrame(byte, usb_frame_, SerialTransport::ReplyTarget::Usb);
         }
     }
 
@@ -168,19 +151,30 @@ public:
     }
 
 private:
-    static constexpr int MAX_CMD_LEN = 128;
+    static constexpr int MAX_CMD_LEN = 160;
     static constexpr int MAX_TOKENS  = 8;
     static constexpr int TX_BUF_LEN  = 256;
     static constexpr int JSON_BUF_LEN = 32768;
+    static constexpr int REQUEST_ID_LEN = 9;
+    static constexpr int RESPONSE_PREFIX_LEN = REQUEST_ID_LEN + 1;
+
+    struct FrameState {
+        char buffer[MAX_CMD_LEN] = {};
+        int position = 0;
+        bool discarding = false;
+    };
+
     Router* router_ = nullptr;
     float   sample_rate_ = 48000.f;
     daisy::UsbHandle* usb_ = nullptr;
     daisy::UartHandler* uart_ = nullptr;
-    char    buf_[MAX_CMD_LEN] = {};
-    char    tx_buf_[TX_BUF_LEN] = {};
-    char    json_buf_[JSON_BUF_LEN] = {};
-    int     buf_pos_ = 0;
-    bool    discarding_frame_ = false;
+    FrameState direct_frame_;
+    FrameState usb_frame_;
+    FrameState uart_frame_;
+    char    tx_buf_[TX_BUF_LEN + RESPONSE_PREFIX_LEN] = {};
+    char    json_buf_[JSON_BUF_LEN + RESPONSE_PREFIX_LEN] = {};
+    char    response_prefix_[REQUEST_ID_LEN + 1] = {};
+    SerialTransport::ReplyTarget reply_target_ = SerialTransport::ReplyTarget::Both;
     uint32_t framing_error_count_ = 0;
     volatile bool dfu_requested_ = false;
     volatile uint32_t audio_cpu_usage_hundredths_ = 0;
@@ -193,7 +187,50 @@ private:
     SerialTransport transport_;
 
     // ─── Command Dispatch ────────────────────────────────────────────────────
-    void Execute(char* cmd) {
+    void ResetFrame(FrameState& frame) {
+        frame.position = 0;
+        frame.discarding = false;
+    }
+
+    void FeedFrame(char c, FrameState& frame, SerialTransport::ReplyTarget target) {
+        if (c == '\n' || c == '\r') {
+            if (frame.discarding) {
+                ResetFrame(frame);
+            } else if (frame.position > 0) {
+                frame.buffer[frame.position] = '\0';
+                Execute(frame.buffer, target);
+                frame.position = 0;
+            }
+        } else if (frame.discarding) {
+            return;
+        } else if (frame.position < MAX_CMD_LEN - 1) {
+            frame.buffer[frame.position++] = c;
+        } else {
+            framing_error_count_++;
+            frame.discarding = true;
+            frame.position = 0;
+        }
+    }
+
+    void Execute(char* cmd, SerialTransport::ReplyTarget target) {
+        reply_target_ = target;
+        response_prefix_[0] = '\0';
+        if (strlen(cmd) > static_cast<size_t>(REQUEST_ID_LEN)
+            && cmd[0] == '@' && cmd[REQUEST_ID_LEN] == ' ') {
+            bool valid_request_id = true;
+            for (int i = 1; i < REQUEST_ID_LEN; i++) {
+                if (!std::isxdigit(static_cast<unsigned char>(cmd[i]))) {
+                    valid_request_id = false;
+                    break;
+                }
+            }
+            if (valid_request_id) {
+                memcpy(response_prefix_, cmd, REQUEST_ID_LEN);
+                response_prefix_[REQUEST_ID_LEN] = '\0';
+                cmd += REQUEST_ID_LEN + 1;
+            }
+        }
+
         char* tokens[MAX_TOKENS] = {};
         int n = Tokenize(cmd, tokens, MAX_TOKENS);
         if (n == 0) return;
@@ -213,6 +250,7 @@ private:
         else if (strcmp(tokens[0], "effect") == 0) CmdEffectInfo(tokens, n);
         else if (strcmp(tokens[0], "ping") == 0)   CmdPing();
         else if (strcmp(tokens[0], "uartdiag") == 0) CmdUartDiag();
+        else if (strcmp(tokens[0], "uartrestart") == 0) CmdUartRestart();
         else if (strcmp(tokens[0], "dfu") == 0)    CmdDfu();
         else if (strcmp(tokens[0], "setpin") == 0)  CmdSetPin(tokens, n);
         else if (strcmp(tokens[0], "getpin") == 0)  CmdGetPin(tokens, n);
@@ -221,9 +259,11 @@ private:
         else Reply("ERR unknown command\n");
     }
 
-    static void HandleTransportByte(char byte, void* context) {
+    static void HandleUartByte(char byte, void* context) {
         if (context) {
-            static_cast<SerialController*>(context)->Feed(byte);
+            SerialController* controller = static_cast<SerialController*>(context);
+            controller->FeedFrame(
+                byte, controller->uart_frame_, SerialTransport::ReplyTarget::Uart);
         }
     }
 
@@ -233,11 +273,19 @@ private:
         int lane = atoi(t[1]);
         if (!ValidLane(lane)) return;
 
+        if (router_->lanes[lane].count >= Router::MAX_SLOTS) {
+            Reply("ERR lane full\n");
+            return;
+        }
         Effect* fx = CreateFromName(t[2]);
         if (!fx) { Reply("ERR unknown effect: %s\n", t[2]); return; }
 
-        router_->lanes[lane].Add(fx);
-        const int slot = router_->lanes[lane].count - 1;
+        int slot = 0;
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].Add(fx);
+            slot = router_->lanes[lane].count - 1;
+        }
         Reply("OK added %s to lane %d slot %d\n", t[2], lane, slot);
     }
 
@@ -252,11 +300,22 @@ private:
         int lane = atoi(t[1]);
         int slot = atoi(t[2]);
         if (!ValidLane(lane)) return;
+        if (slot < 0 || slot > router_->lanes[lane].count) {
+            Reply("ERR invalid slot\n");
+            return;
+        }
+        if (router_->lanes[lane].count >= Router::MAX_SLOTS) {
+            Reply("ERR lane full\n");
+            return;
+        }
 
         Effect* fx = CreateFromName(t[3]);
         if (!fx) { Reply("ERR unknown effect: %s\n", t[3]); return; }
 
-        router_->lanes[lane].Insert(slot, fx);
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].Insert(slot, fx);
+        }
         Reply("OK inserted %s at lane %d slot %d\n", t[3], lane, slot);
     }
 
@@ -268,8 +327,13 @@ private:
         if (!ValidLane(lane)) return;
         if (!ValidSlot(lane, slot)) return;
 
-        delete router_->lanes[lane].slots[slot];
-        router_->lanes[lane].Remove(slot);
+        Effect* removed = nullptr;
+        {
+            daisy::ScopedIrqBlocker block;
+            removed = router_->lanes[lane].slots[slot];
+            router_->lanes[lane].Remove(slot);
+        }
+        delete removed;
         Reply("OK removed lane %d slot %d\n", lane, slot);
     }
 
@@ -280,8 +344,12 @@ private:
         int a = atoi(t[2]);
         int b = atoi(t[3]);
         if (!ValidLane(lane)) return;
+        if (!ValidSlot(lane, a) || !ValidSlot(lane, b)) return;
 
-        router_->lanes[lane].Swap(a, b);
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].Swap(a, b);
+        }
         Reply("OK swapped lane %d slots %d <-> %d\n", lane, a, b);
     }
 
@@ -292,8 +360,15 @@ private:
         int tl = atoi(t[3]), ts = atoi(t[4]);
         if (!ValidLane(fl) || !ValidLane(tl)) return;
         if (!ValidSlot(fl, fs)) return;
+        if (ts < 0 || ts > router_->lanes[tl].count || router_->lanes[tl].count >= Router::MAX_SLOTS) {
+            Reply("ERR invalid destination slot\n");
+            return;
+        }
 
-        router_->MoveEffect(fl, fs, tl, ts);
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->MoveEffect(fl, fs, tl, ts);
+        }
         Reply("OK moved %d:%d -> %d:%d\n", fl, fs, tl, ts);
     }    // ─── set <lane> <slot> <param> <value> ───────────────────────────────────
     void CmdSet(char** t, int n) {
@@ -307,11 +382,17 @@ private:
         // Check if value is a boolean string
         if (IsBoolStr(t[4])) {
             bool val = ParseBool(t[4]);
-            fx->SetBoolParam(t[3], val);
+            {
+                daisy::ScopedIrqBlocker block;
+                fx->SetBoolParam(t[3], val);
+            }
             Reply("OK %s = %s\n", t[3], val ? "true" : "false");
         } else {
             float val = static_cast<float>(atof(t[4]));
-            fx->SetParam(t[3], val);
+            {
+                daisy::ScopedIrqBlocker block;
+                fx->SetParam(t[3], val);
+            }
             ReplyFloat("OK %s = ", t[3], val, 4, "\n");
         }
     }
@@ -345,7 +426,10 @@ private:
         if (!ValidLane(lane) || !ValidSlot(lane, slot)) return;
 
         bool enabled = (atoi(t[3]) != 0);
-        router_->lanes[lane].SetEffectEnabled(slot, enabled);
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].SetEffectEnabled(slot, enabled);
+        }
         Reply("OK bypass lane %d slot %d = %s\n", lane, slot, enabled ? "on" : "off");
     }
 
@@ -355,10 +439,17 @@ private:
         int lane = atoi(t[1]);
         if (!ValidLane(lane)) return;
 
-        for (int i = 0; i < router_->lanes[lane].count; i++) {
-            delete router_->lanes[lane].slots[i];
+        Effect* removed[Router::MAX_SLOTS] = {};
+        int removed_count = 0;
+        {
+            daisy::ScopedIrqBlocker block;
+            removed_count = router_->lanes[lane].count;
+            for (int i = 0; i < removed_count; i++) {
+                removed[i] = router_->lanes[lane].slots[i];
+            }
+            router_->lanes[lane].Clear();
         }
-        router_->lanes[lane].Clear();
+        for (int i = 0; i < removed_count; i++) delete removed[i];
         Reply("OK cleared lane %d\n", lane);
     }
 
@@ -368,8 +459,11 @@ private:
         int lane = atoi(t[1]);
         if (!ValidLane(lane)) return;
 
-        router_->lanes[lane].input  = ParseInput(t[2]);
-        router_->lanes[lane].output = ParseOutput(t[3]);
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].input  = ParseInput(t[2]);
+            router_->lanes[lane].output = ParseOutput(t[3]);
+        }
         Reply("OK route lane %d: %s -> %s\n", lane, t[2], t[3]);
     }
 
@@ -379,8 +473,12 @@ private:
         int lane = atoi(t[1]);
         if (!ValidLane(lane)) return;
 
-        router_->lanes[lane].level = static_cast<float>(atof(t[2]));
-        ReplyLevel(lane, router_->lanes[lane].level);
+        const float level = static_cast<float>(atof(t[2]));
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].level = level;
+        }
+        ReplyLevel(lane, level);
     }
 
     // ─── status [lane <lane>|slot <lane> <slot>] ─────────────────────────────
@@ -502,6 +600,12 @@ private:
               static_cast<unsigned long>(transport_.RxRestartFailureCount()),
               static_cast<unsigned long>(transport_.TxFailureCount()),
               static_cast<unsigned long>(framing_error_count_));
+    }
+
+    void CmdUartRestart() {
+        Reply(transport_.RestartUartReceive()
+            ? "OK UART receive restarted\n"
+            : "ERR UART receive restart failed\n");
     }
 
     void CmdCpuUsage() {
@@ -692,7 +796,13 @@ private:
     }
 
     void SendBuffer(char* out, int len) {
-        transport_.Send(out, static_cast<size_t>(len));
+        if (response_prefix_[0] != '\0') {
+            memmove(out + RESPONSE_PREFIX_LEN, out, static_cast<size_t>(len));
+            memcpy(out, response_prefix_, REQUEST_ID_LEN);
+            out[REQUEST_ID_LEN] = ' ';
+            len += RESPONSE_PREFIX_LEN;
+        }
+        transport_.Send(out, static_cast<size_t>(len), reply_target_);
     }
 
     void DrainUart() {

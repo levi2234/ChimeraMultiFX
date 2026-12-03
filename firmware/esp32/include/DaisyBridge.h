@@ -15,6 +15,8 @@ static constexpr uint32_t LargeResponseMaxDurationMs = 8000;
 static constexpr uint32_t RetryDelayMs = 2;
 static constexpr uint32_t LoopbackTimeoutMs = 250;
 static constexpr size_t ResponseMaxLen = 32768;
+static constexpr size_t FrameOverhead = 16;
+static constexpr size_t WireResponseMaxLen = ResponseMaxLen + FrameOverhead;
 static constexpr size_t CommandMaxLen = 127;
 static constexpr size_t WebSocketReplyMaxLen = 1024;
 

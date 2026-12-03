@@ -117,4 +117,6 @@ State reads are intentionally split into bounded JSON responses:
 Clients should refresh only the lane or slot affected by a mutation. This keeps
 response size independent of the total number of effect parameters in the rig.
 
-The ESP32 firmware is the normal host for these commands in the finished system.
+The ESP32 firmware is the normal host for these commands in the finished system. UART bridge requests use an `@XXXXXXXX` request ID; the Daisy echoes it in the reply so the ESP32 can reject delayed or stale lines. Direct USB serial commands remain unchanged. USB and UART have independent input frames and replies return only on the transport that issued the command.
+
+On a cold start, the Daisy automatically retries its UART DMA listener up to three times before the first received byte. This recovers the STM32 state where DMA reports that it is listening but receives nothing. `uartdiag` reports receive/restart counters, and `uartrestart` forces a receive restart for service diagnostics.

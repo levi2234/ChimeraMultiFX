@@ -65,3 +65,7 @@ After boot, the board prints its IP address to the serial monitor. Use that addr
 ## Quick troubleshooting
 
 If the Daisy bridge times out, run the protocol test from [firmware/daisy/Utils/bridge_protocol_test.py](firmware/daisy/Utils/bridge_protocol_test.py) and verify the UART wiring and ground connection between the two MCUs.
+
+The bridge automatically tags UART requests with a request ID and ignores replies from older transactions. It also falls back to the legacy untagged protocol when paired with older Daisy firmware, but updating both devices is recommended.
+
+After a timeout, recovery fully restarts UART2. It briefly drives TX low to signal a break to a powered Daisy, then releases TX before restarting so an unpowered Daisy cannot be back-powered through its UART input.

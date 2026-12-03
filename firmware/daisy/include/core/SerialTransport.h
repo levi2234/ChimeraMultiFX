@@ -4,6 +4,12 @@
 
 class SerialTransport {
 public:
+    enum class ReplyTarget {
+        Both,
+        Usb,
+        Uart,
+    };
+
     static constexpr size_t RX_QUEUE_LEN = 512;
     static constexpr uint32_t UART_BAUD = 115200;
     static constexpr uint32_t UART_TX_MAX_TIMEOUT_MS = 5000;
@@ -24,6 +30,8 @@ public:
         uart_rx_dma_buffer_size_ = size;
         uart_rx_dma_callback_ = callback;
         uart_rx_dma_context_ = context;
+        uart_rx_start_ms_ = daisy::System::GetNow();
+        startup_restart_attempts_ = 0;
         if (uart_) {
             rx_started_ = uart_->DmaListenStart(buffer, size, callback, context)
                 == daisy::UartHandler::Result::OK;
@@ -33,8 +41,24 @@ public:
 
     bool MaintainUartReceive() {
         if (!uart_ || !uart_rx_dma_buffer_ || !uart_rx_dma_callback_) return false;
-        if (rx_started_ && uart_->IsListening() && uart_->CheckError() == 0) return false;
+        if (!rx_started_ || !uart_->IsListening() || uart_->CheckError() != 0) {
+            return RestartUartReceive();
+        }
 
+        // Some cold starts report an active DMA listener that never consumes a
+        // byte. Retry only before the first byte, so active links are untouched.
+        if (rx_byte_count_ == 0 && startup_restart_attempts_ < 3) {
+            const uint32_t retry_at_ms = 1000u * (startup_restart_attempts_ + 1u);
+            if (daisy::System::GetNow() - uart_rx_start_ms_ >= retry_at_ms) {
+                startup_restart_attempts_++;
+                return RestartUartReceive();
+            }
+        }
+        return false;
+    }
+
+    bool RestartUartReceive() {
+        if (!uart_ || !uart_rx_dma_buffer_ || !uart_rx_dma_callback_) return false;
         uart_->DmaListenStop();
         rx_started_ = uart_->DmaListenStart(
                 uart_rx_dma_buffer_, uart_rx_dma_buffer_size_,
@@ -45,7 +69,7 @@ public:
         } else {
             rx_restart_failure_count_++;
         }
-        return true;
+        return rx_started_;
     }
 
     void QueueUartBytes(const uint8_t* data, size_t size) {
@@ -90,12 +114,12 @@ public:
         return rx_byte_count_;
     }
 
-    void Send(const char* data, size_t size) {
+    void Send(const char* data, size_t size, ReplyTarget target = ReplyTarget::Both) {
         if (size == 0) return;
-        if (usb_) {
+        if (usb_ && target != ReplyTarget::Uart) {
             usb_->TransmitInternal(reinterpret_cast<uint8_t*>(const_cast<char*>(data)), size);
         }
-        if (!uart_) return;
+        if (!uart_ || target == ReplyTarget::Usb) return;
 
         const uint32_t wire_time_ms = static_cast<uint32_t>(
             (size * 10000u + UART_BAUD - 1u) / UART_BAUD);
@@ -131,4 +155,6 @@ private:
     size_t uart_rx_dma_buffer_size_ = 0;
     daisy::UartHandler::CircularRxCallbackFunctionPtr uart_rx_dma_callback_ = nullptr;
     void* uart_rx_dma_context_ = nullptr;
+    uint32_t uart_rx_start_ms_ = 0;
+    uint8_t startup_restart_attempts_ = 0;
 };

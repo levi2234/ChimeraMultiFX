@@ -1,7 +1,10 @@
 #include "DaisyBridge.h"
 
+#include <esp_system.h>
+
 namespace {
 constexpr uint32_t DaisyUartSettleMs = 10;
+constexpr uint32_t DaisyUartPowerReleaseMs = 100;
 constexpr uint32_t DaisyUnavailableBackoffMs = 1500;
 
 HardwareSerial daisySerial(2);
@@ -15,6 +18,7 @@ uint32_t daisyReplyCount = 0;
 uint32_t daisyTimeoutCount = 0;
 uint32_t daisyRecoveryCount = 0;
 uint32_t daisyUnavailableUntilMs = 0;
+uint32_t daisyRequestId = 0;
 
 bool timeIsBefore(uint32_t lhs, uint32_t rhs) {
 	return static_cast<int32_t>(lhs - rhs) < 0;
@@ -28,8 +32,23 @@ uint32_t unavailableBackoffRemainingMs() {
 
 void recoverDaisyUart() {
 	DaisyBridge::clearInput();
-	daisySerial.setPins(DaisyBridge::DefaultRxPin, DaisyBridge::DefaultTxPin);
-	daisySerial.updateBaudRate(DaisyBridge::Baud);
+	if (daisyUartStarted) daisySerial.end();
+	daisyUartStarted = false;
+
+	// A break wakes a powered peer whose UART DMA stalled during startup. Then
+	// release TX so an unpowered peer cannot be back-powered through its input.
+	pinMode(daisyUartTxPin, OUTPUT);
+	digitalWrite(daisyUartTxPin, LOW);
+	delay(20);
+	pinMode(daisyUartTxPin, INPUT);
+	delay(DaisyUartPowerReleaseMs);
+	daisySerial.begin(DaisyBridge::Baud, SERIAL_8N1,
+		DaisyBridge::DefaultRxPin, DaisyBridge::DefaultTxPin);
+	daisyUartRxPin = DaisyBridge::DefaultRxPin;
+	daisyUartTxPin = DaisyBridge::DefaultTxPin;
+	daisyUartStarted = true;
+	delay(DaisyUartSettleMs);
+
 	daisySerial.write('\n');
 	daisySerial.flush();
 	delay(DaisyBridge::RetryDelayMs);
@@ -50,27 +69,89 @@ bool commandCanRetry(const String& command) {
 		|| command == "uartdiag";
 }
 
+struct TaggedReadResult {
+	DaisyBridge::Reply reply;
+	bool legacyProtocol;
+};
+
+TaggedReadResult readTaggedReply(const String& tag,
+	uint32_t firstByteTimeoutMs,
+	uint32_t idleTimeoutMs,
+	uint32_t maxDurationMs) {
+	const String prefix = tag + " ";
+	const uint32_t startMs = millis();
+
+	while ((millis() - startMs) < maxDurationMs) {
+		const uint32_t remainingMs = maxDurationMs - (millis() - startMs);
+		const uint32_t firstByteWaitMs = firstByteTimeoutMs < remainingMs
+			? firstByteTimeoutMs : remainingMs;
+		DaisyBridge::Reply reply = DaisyBridge::readLine(
+			firstByteWaitMs, idleTimeoutMs, remainingMs);
+		if (!reply.complete) return {reply, false};
+		if (reply.body.startsWith(prefix)) {
+			reply.body.remove(0, prefix.length());
+			return {reply, false};
+		}
+		if (reply.body == "ERR unknown command") return {reply, true};
+	}
+
+	return {{"", false, false}, false};
+}
+
 DaisyBridge::Reply sendDaisyCommand(const String& command) {
 	DaisyBridge::clearInput();
 	daisyCommandCount++;
+
+	char requestTag[10];
+	snprintf(requestTag, sizeof(requestTag), "@%08lX",
+		static_cast<unsigned long>(++daisyRequestId));
+	String framedCommand;
+	framedCommand.reserve(command.length() + sizeof(requestTag) + 1);
+	framedCommand += requestTag;
+	framedCommand += ' ';
+	framedCommand += command;
+
 	daisyTxByteCount += daisySerial.write(
-		reinterpret_cast<const uint8_t*>(command.c_str()), command.length());
+		reinterpret_cast<const uint8_t*>(framedCommand.c_str()), framedCommand.length());
 	daisyTxByteCount += daisySerial.write('\n');
 	daisySerial.flush();
-	DaisyBridge::Reply reply = commandUsesLargeResponseWindow(command)
-		? DaisyBridge::readLine(
+
+	const bool largeResponse = commandUsesLargeResponseWindow(command);
+	TaggedReadResult tagged = largeResponse
+		? readTaggedReply(
+			requestTag,
 			DaisyBridge::LargeResponseFirstByteTimeoutMs,
 			DaisyBridge::LargeResponseIdleTimeoutMs,
 			DaisyBridge::LargeResponseMaxDurationMs)
-		: DaisyBridge::readLine();
+		: readTaggedReply(
+			requestTag,
+			DaisyBridge::FirstByteTimeoutMs,
+			DaisyBridge::ResponseIdleTimeoutMs,
+			DaisyBridge::ResponseMaxDurationMs);
+
+	DaisyBridge::Reply reply = tagged.reply;
+	if (tagged.legacyProtocol) {
+		DaisyBridge::clearInput();
+		daisyTxByteCount += daisySerial.write(
+			reinterpret_cast<const uint8_t*>(command.c_str()), command.length());
+		daisyTxByteCount += daisySerial.write('\n');
+		daisySerial.flush();
+		reply = largeResponse
+			? DaisyBridge::readLine(
+				DaisyBridge::LargeResponseFirstByteTimeoutMs,
+				DaisyBridge::LargeResponseIdleTimeoutMs,
+				DaisyBridge::LargeResponseMaxDurationMs)
+			: DaisyBridge::readLine();
+	}
+
 	if (reply.complete) {
 		daisyUnavailableUntilMs = 0;
 		daisyReplyCount++;
 	} else {
 		daisyUnavailableUntilMs = millis() + DaisyUnavailableBackoffMs;
 		daisyTimeoutCount++;
-		Serial.printf("Daisy timeout command=%s tx_bytes=%u recoveries=%u\n",
-			command.c_str(),
+		Serial.printf("Daisy timeout command=%s request=%s tx_bytes=%u recoveries=%u\n",
+			command.c_str(), requestTag,
 			static_cast<unsigned>(daisyTxByteCount),
 			static_cast<unsigned>(daisyRecoveryCount));
 	}
@@ -80,6 +161,7 @@ DaisyBridge::Reply sendDaisyCommand(const String& command) {
 
 namespace DaisyBridge {
 void begin(uint8_t rxPin, uint8_t txPin) {
+	if (daisyRequestId == 0) daisyRequestId = esp_random();
 	configureUart(rxPin, txPin);
 }
 
@@ -91,7 +173,7 @@ void configureUart(uint8_t rxPin, uint8_t txPin) {
 		delay(DaisyUartSettleMs);
 	}
 	if (!daisyRxBufferConfigured) {
-		daisySerial.setRxBufferSize(ResponseMaxLen);
+		daisySerial.setRxBufferSize(WireResponseMaxLen);
 		daisyRxBufferConfigured = true;
 	}
 	daisySerial.begin(Baud, SERIAL_8N1, rxPin, txPin);
@@ -134,7 +216,7 @@ Reply readLine(uint32_t firstByteTimeoutMs, uint32_t idleTimeoutMs, uint32_t max
 			if (character == '\n') {
 				return {response, true, false};
 			}
-			if (character != '\r' && response.length() < ResponseMaxLen - 1) {
+			if (character != '\r' && response.length() < WireResponseMaxLen - 1) {
 				response += character;
 			} else if (character != '\r') {
 				return {response, false, true};
@@ -146,7 +228,7 @@ Reply readLine(uint32_t firstByteTimeoutMs, uint32_t idleTimeoutMs, uint32_t max
 		delay(1);
 	}
 
-	return {response, false, response.length() >= ResponseMaxLen - 1};
+	return {response, false, response.length() >= WireResponseMaxLen - 1};
 }
 
 Reply testLoopback(uint8_t rxPin, uint8_t txPin) {
@@ -161,6 +243,10 @@ Reply testLoopback(uint8_t rxPin, uint8_t txPin) {
 }
 
 Reply transactCommand(const String& command) {
+	if (command.isEmpty() || command.length() > CommandMaxLen
+		|| command.indexOf('\n') >= 0 || command.indexOf('\r') >= 0) {
+		return {"ERR invalid command", true, false};
+	}
 	if (unavailableBackoffRemainingMs() > 0) return {"", false, false};
 
 	Reply reply = sendDaisyCommand(command);

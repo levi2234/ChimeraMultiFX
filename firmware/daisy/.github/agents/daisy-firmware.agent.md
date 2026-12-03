@@ -34,9 +34,9 @@ Serial receive flow:
 
 1. USB CDC bytes arrive through `UsbRxCallback()` from `hw.usb_handle`.
 2. ESP32 bridge bytes are polled from `esp_uart` in the main loop.
-3. Both transports pass each byte to `serial.Feed()`.
-4. `SerialController` buffers until newline or carriage return.
-5. A complete command is tokenized and dispatched through the same code path.
+3. Each transport is buffered independently so interleaved USB and UART bytes cannot corrupt a command.
+4. `SerialController` buffers each frame until newline or carriage return.
+5. A complete command is tokenized and dispatched through the same command handlers; its reply returns only on the originating transport.
 
 Audio flow:
 
@@ -95,7 +95,7 @@ Output names:
 Important serial implementation notes:
 
 - `SerialController::MAX_TOKENS` is 8, so keep new commands short or increase it deliberately.
-- Replies are sent through `SendBuffer()` to every enabled transport: `UsbHandle::TransmitInternal()` for USB CDC and `UartHandler::BlockingTransmit()` for the ESP32 bridge UART.
+- Replies are sent through `SendBuffer()` only to the transport that issued the command. Direct `Feed()` callers retain the legacy broadcast behavior.
 - `status`, `info`, and `effect <effect>` should emit valid single-line JSON for host tooling.
 - `effect <effect>` returns parameter metadata for one effect.
 - `ping` is the cheapest link check and should reply with `PONG`.
@@ -105,7 +105,8 @@ Important serial implementation notes:
 
 Use this profile when interpreting Daisy/ESP32 bridge behavior:
 
-- USB CDC and ESP32 UART are peer command transports into the same `SerialController::Feed()` parser.
+- USB CDC and ESP32 UART are peer command transports with independent framing state and shared command handlers.
+- The ESP32 bridge prefixes UART commands with an `@XXXXXXXX` request ID. The Daisy echoes that ID so delayed replies can be rejected; untagged commands remain supported.
 - The ESP32 bridge forwards HTTP commands such as `ping`, `info`, `status`, and `add 0 delay` to the Daisy over UART, then returns the Daisy reply body.
 - Command framing is newline or carriage-return terminated ASCII; there is no binary packet framing on the Daisy side.
 - Replies must be short, newline-terminated text. JSON replies should stay on one line so bridge clients can read exactly one response.
