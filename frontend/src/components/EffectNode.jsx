@@ -1,7 +1,16 @@
-import { effectColor, effectGlyph, effectType } from '../effects.js';
+import { effectColor, effectGlyph, effectLabel, effectType } from '../effects.js';
 import { useRef } from 'preact/hooks';
 
-export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, onQuickEdit, onQuickBypass, onQuickRemove }) {
+function EffectGlyph({ name }) {
+  const common = { viewBox: '0 0 40 30', role: 'presentation', focusable: 'false' };
+  if (name === 'compressor') return <svg {...common}><path d="M3 25h8L18 5l7 20h12" /></svg>;
+  if (name === 'eq') return <svg {...common}><path d="M7 7v17m6-22v23m7-17v16m6-20v21m7-14v13" /></svg>;
+  if (/reverb|bluesky/i.test(name)) return <svg {...common}><circle cx="20" cy="15" r="11" /></svg>;
+  if (/delay/i.test(name)) return <svg {...common}><path d="M3 9c3-4 6 4 9 0s6 4 9 0 6 4 9 0 6 4 8 0M3 15c3-4 6 4 9 0s6 4 9 0 6 4 9 0 6 4 8 0M3 21c3-4 6 4 9 0s6 4 9 0 6 4 9 0 6 4 8 0" /></svg>;
+  return <span>{effectGlyph(name)}</span>;
+}
+
+export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected, onQuickEdit, onQuickBypass, onQuickRemove }) {
   const color = effectColor(effect.name);
   const category = metadata?.category || effectType(effect.name).label;
   const pressTimerRef = useRef(null);
@@ -38,7 +47,7 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, onQuickE
     <span class={`effect-node-wrap ${quickEdit ? 'is-quick-editing' : ''}`} style={{ '--effect-color': color }}>
       <button
         type="button"
-        class={`effect-node ${effect.enabled ? '' : 'is-bypassed'} ${quickEdit ? 'is-quick-editing' : ''}`}
+        class={`effect-node ${effect.enabled ? '' : 'is-bypassed'} ${quickEdit ? 'is-quick-editing' : ''} ${selected ? 'is-selected' : ''}`}
         style={{ '--effect-color': color }}
         data-lane={lane}
         data-slot={effect.slot}
@@ -51,8 +60,8 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, onQuickE
         onPointerLeave={clearLongPress}
         aria-label={`${effect.name}, lane ${lane + 1}, slot ${effect.slot + 1}`}
       >
-        <span class="effect-glyph" aria-hidden="true">{effectGlyph(effect.name)}</span>
-        <span class="effect-label">{effect.name}</span>
+        <span class="effect-glyph" aria-hidden="true"><EffectGlyph name={effect.name} /></span>
+        <span class="effect-label">{effectLabel(effect.name)}</span>
         <span class="effect-category">{category}</span>
         <span class="effect-led" aria-hidden="true" />
       </button>

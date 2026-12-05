@@ -1,33 +1,33 @@
 export const EFFECT_COLORS = {
-  distortion: '#ff8a18',
-  bitcrusher: '#ffca3a',
-  overdrive: '#ff5a36',
-  boost: '#f43f5e',
-  TubeScreamer: '#3fbf5b',
-  KlonCentaur: '#d9a441',
-  ProcoRAT: '#e43d30',
-  BigMuffPi: '#7c3aed',
-  FulltoneOCD: '#f97316',
-  BossBD2: '#3388ff',
-  chorus: '#18d879',
-  tremolo: '#27b7ff',
-  boss_ce2: '#22c9a8',
-  mxr_phase90: '#f59e0b',
-  boss_bf2: '#38bdf8',
-  TCSubNUp: '#00c9a7',
-  delay: '#8a5cff',
-  DeluxeMemoryMan: '#7c5cff',
-  StrymonBluesky: '#2f80ed',
-  compressor: '#ff3f67',
-  noisegate: '#22c55e',
-  sustain: '#eab308',
-  lowpass: '#16dfd0',
-  highpass: '#06b6d4',
-  bandpass: '#0ea5e9',
-  notch: '#14b8a6',
-  eq: '#84cc16',
-  autowah: '#f97316',
-  CryBabyMutron: '#d6b21f',
+  distortion: '#e9857f',
+  bitcrusher: '#d58d78',
+  overdrive: '#df786f',
+  boost: '#d99b78',
+  TubeScreamer: '#6ca889',
+  KlonCentaur: '#c7a55b',
+  ProcoRAT: '#c96f69',
+  BigMuffPi: '#9a83a2',
+  FulltoneOCD: '#d58b6f',
+  BossBD2: '#7197ab',
+  chorus: '#55ad91',
+  tremolo: '#69a8a1',
+  boss_ce2: '#61a697',
+  mxr_phase90: '#d9b64b',
+  boss_bf2: '#7197ab',
+  TCSubNUp: '#55ad91',
+  delay: '#55ad91',
+  DeluxeMemoryMan: '#7f91ae',
+  StrymonBluesky: '#6f9bb2',
+  compressor: '#e9857f',
+  noisegate: '#72a58a',
+  sustain: '#d9b64b',
+  lowpass: '#6ca89e',
+  highpass: '#7197ab',
+  bandpass: '#6e9fb1',
+  notch: '#68a395',
+  eq: '#d9b64b',
+  autowah: '#c99b67',
+  CryBabyMutron: '#c4a651',
 };
 
 export const EFFECT_GLYPHS = {
@@ -63,6 +63,10 @@ export const EFFECT_GLYPHS = {
 };
 
 export const EFFECT_LABELS = {
+  compressor: 'COMP',
+  eq: 'EQ',
+  StrymonBluesky: 'REVERB',
+  delay: 'DELAY',
   FulltoneOCD: 'Fulltone OCD',
   BossBD2: 'BOSS BD-2 Blues Driver',
   TCSubNUp: "TC Electronic Sub 'N' Up",
@@ -101,7 +105,7 @@ const LEGACY_TYPE_BY_EFFECT = {
 };
 
 export function effectColor(name) {
-  return EFFECT_COLORS[name] || '#a762e9';
+  return EFFECT_COLORS[name] || '#9a83a2';
 }
 
 export function effectGlyph(name) {

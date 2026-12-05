@@ -48,7 +48,7 @@ export function EffectLibrarySheet({ lane, effects, onChoose, onClose }) {
           </header>
           <div class="cortex-effect-list">
             {selectedGroup?.effects.map((name) => (
-              <button type="button" class="cortex-effect-option" onClick={() => onChoose(name)} key={name}>
+              <button type="button" class="cortex-effect-option" style={{ '--effect-color': effectColor(name) }} onClick={() => onChoose(name)} key={name}>
                 <span>{effectLabel(name)}</span>
               </button>
             ))}

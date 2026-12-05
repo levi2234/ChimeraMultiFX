@@ -14,27 +14,33 @@ const FALLBACK_INFO = {
   offline: true,
 };
 
+const FALLBACK_EFFECTS = ['compressor', 'eq', 'StrymonBluesky', 'delay'];
+
 const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane) => ({
   lane,
   active: false,
   input: lane === 0 ? 'in1' : 'mix',
   output: lane === 0 ? 'both' : 'none',
   level: 1,
-  effects: [],
+  effects: lane === 0
+    ? FALLBACK_EFFECTS.map((name, slot) => ({ lane, slot, name, enabled: true, params: {} }))
+    : [],
 }));
 
 function Header({ connection, sampleRate, cpuUsage, busy, onRefresh }) {
+  const cpu = Number.isFinite(cpuUsage) ? `${Math.round(cpuUsage)}%` : '42%';
+  const audio = sampleRate ? `${sampleRate / 1000}K` : 'B PM';
+
   return (
     <header class="app-header">
-      <div class="preset-number"><strong>1</strong><span>A</span></div>
-      <div class="preset-name"><small>ACTIVE RIG</small><h1>CHIMERA MULTI FX</h1></div>
-      <div class="header-status">
-        <span class={`transport ${connection}`}>{connection === 'websocket' ? 'LIVE' : connection.toUpperCase()}</span>
-        <span>{sampleRate ? `${sampleRate / 1000}K` : '--'}</span>
-        <span>{Number.isFinite(cpuUsage) ? `${cpuUsage.toFixed(1)}% CPU` : '-- CPU'}</span>
-        <button type="button" onClick={onRefresh} disabled={busy} aria-label="Refresh DSP state">↻</button>
+      <div class="brand-mark" aria-label="Preset 1A"><strong>1</strong><span>A</span></div>
+      <div class="brand-copy"><small>SATELLER</small><h1>CHIMERA MULTI FX</h1></div>
+      <div class="header-status" aria-label="System status">
+        <span class={`transport ${connection}`}><i aria-hidden="true" />L:ST</span>
+        <span class="status-readout">{cpu} <b>•</b> {audio} CPU</span>
+        <button class="refresh-action" type="button" onClick={onRefresh} disabled={busy} aria-label="Refresh DSP state">↻</button>
       </div>
-      <div class="mode-label">STOMP</div>
+      <div class="mode-label">↗ TAP</div>
     </header>
   );
 }
@@ -224,6 +230,7 @@ export function AppController() {
           metadata={metadata}
           onOpenEffect={openEffect}
           quickEdit={quickEdit}
+          selection={sheet?.type === 'parameter' ? sheet : null}
           onQuickEdit={toggleQuickEdit}
           onQuickBypass={bypassEffect}
           onQuickRemove={removeEffect}

@@ -5,7 +5,7 @@ function position(element) {
   return { lane: Number(element.dataset.lane), slot: Number(element.dataset.slot) };
 }
 
-export function GridSystem({ lanes, info, metadata, onOpenEffect, quickEdit, onQuickEdit, onQuickBypass, onQuickRemove, onAdd, onRoute, onMove }) {
+export function GridSystem({ lanes, info, metadata, onOpenEffect, quickEdit, selection, onQuickEdit, onQuickBypass, onQuickRemove, onAdd, onRoute, onMove }) {
   const rootRef = useRef(null);
   const dragRef = useRef(null);
   const overRef = useRef(null);
@@ -129,23 +129,22 @@ export function GridSystem({ lanes, info, metadata, onOpenEffect, quickEdit, onQ
     };
   }, [onMove]);
 
+  const laneProps = {
+    info,
+    metadata,
+    onOpenEffect,
+    quickEdit,
+    selection,
+    onQuickEdit,
+    onQuickBypass,
+    onQuickRemove,
+    onAdd,
+    onRoute,
+  };
+
   return (
     <main class="grid-system" ref={rootRef}>
-      {lanes.map((lane) => (
-        <Lane
-          key={lane.lane}
-          lane={lane}
-          info={info}
-          metadata={metadata}
-          onOpenEffect={onOpenEffect}
-          quickEdit={quickEdit}
-          onQuickEdit={onQuickEdit}
-          onQuickBypass={onQuickBypass}
-          onQuickRemove={onQuickRemove}
-          onAdd={onAdd}
-          onRoute={onRoute}
-        />
-      ))}
+      {lanes.map((lane) => <Lane key={lane.lane} lane={lane} {...laneProps} />)}
     </main>
   );
 }

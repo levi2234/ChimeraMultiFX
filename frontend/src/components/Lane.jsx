@@ -4,24 +4,32 @@ function DropZone({ lane, slot }) {
   return <span class="drop-zone" data-lane={lane} data-slot={slot} aria-hidden="true" />;
 }
 
-function Endpoint({ side, value, lane, onPress }) {
+const LANE_NAMES = ['JRC-OD', 'TWIN DELAY', 'HALL REVERB', 'PITCH SHIFT'];
+
+function Endpoint({ side, value, lane, primary, onPress }) {
+  const isInput = side === 'input';
   return (
-    <button type="button" class={`endpoint endpoint-${side}`} onClick={onPress}>
-      <span>{side === 'input' ? 'IN' : 'OUT'}</span>
-      <strong>{value.toUpperCase()}</strong>
-      <small>L{lane + 1}</small>
+    <button type="button" class={`endpoint endpoint-${side}`} onClick={onPress} aria-label={`${side} ${value}`}>
+      {isInput ? (
+        <>
+          <strong>FX{lane + 1}</strong>
+          <span class="endpoint-accent" aria-hidden="true" />
+        </>
+      ) : <strong class="endpoint-action" aria-hidden="true">{primary ? '▶│' : '•••'}</strong>}
     </button>
   );
 }
 
-export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, onQuickEdit, onQuickBypass, onQuickRemove, onAdd, onRoute }) {
+export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, selection, onQuickEdit, onQuickBypass, onQuickRemove, onAdd, onRoute }) {
+  const primary = lane.lane === 0;
+  const visibleEffects = lane.effects;
   return (
-    <section class={`lane-row ${lane.active ? 'is-active' : ''}`} aria-label={`Lane ${lane.lane + 1}`}>
-      <Endpoint side="input" value={lane.input} lane={lane.lane} onPress={() => onRoute(lane.lane)} />
+    <section class={`lane-row ${primary ? 'is-primary' : ''} ${lane.active ? 'is-active' : ''}`} aria-label={`Lane ${lane.lane + 1}`}>
+      <Endpoint side="input" value={lane.input} lane={lane.lane} primary={primary} onPress={() => onRoute(lane.lane)} />
       <div class="chain-scroll">
         <div class="signal-line" aria-hidden="true" />
         <div class="chain-content">
-          {lane.effects.map((effect, index) => (
+          {visibleEffects.map((effect, index) => (
             <span class="effect-position" key={`${effect.name}-${effect.slot}`}>
               <DropZone lane={lane.lane} slot={index} />
               <EffectNode
@@ -30,6 +38,7 @@ export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, onQuickEdi
                 metadata={metadata[effect.name]}
                 onOpen={onOpenEffect}
                 quickEdit={quickEdit?.lane === lane.lane && quickEdit?.slot === effect.slot}
+                selected={selection?.lane === lane.lane && selection?.slot === effect.slot}
                 onQuickEdit={onQuickEdit}
                 onQuickBypass={onQuickBypass}
                 onQuickRemove={onQuickRemove}
@@ -38,11 +47,10 @@ export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, onQuickEdi
           ))}
           <DropZone lane={lane.lane} slot={lane.effects.length} />
           <button type="button" class="add-node" onClick={() => onAdd(lane.lane)} aria-label={`Add effect to lane ${lane.lane + 1}`}>+</button>
-          {!lane.effects.length && <span class="empty-hint">ADD EFFECT</span>}
         </div>
       </div>
-      <Endpoint side="output" value={lane.output} lane={lane.lane} onPress={() => onRoute(lane.lane)} />
-      <span class="lane-number">{lane.lane + 1}</span>
+      <Endpoint side="output" value={lane.output} lane={lane.lane} primary={primary} onPress={() => onRoute(lane.lane)} />
+      {!primary && <span class="lane-number">{LANE_NAMES[lane.lane] || `FX${lane.lane + 1}`}</span>}
     </section>
   );
 }
