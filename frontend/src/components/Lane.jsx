@@ -4,8 +4,6 @@ function DropZone({ lane, slot }) {
   return <span class="drop-zone" data-lane={lane} data-slot={slot} aria-hidden="true" />;
 }
 
-const LANE_NAMES = ['JRC-OD', 'TWIN DELAY', 'HALL REVERB', 'PITCH SHIFT'];
-
 function Endpoint({ side, value, lane, primary, onPress }) {
   const isInput = side === 'input';
   return (
@@ -50,7 +48,6 @@ export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, selection,
         </div>
       </div>
       <Endpoint side="output" value={lane.output} lane={lane.lane} primary={primary} onPress={() => onRoute(lane.lane)} />
-      {!primary && <span class="lane-number">{LANE_NAMES[lane.lane] || `FX${lane.lane + 1}`}</span>}
     </section>
   );
 }

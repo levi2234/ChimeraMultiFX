@@ -34,7 +34,7 @@ function Header({ connection, sampleRate, cpuUsage, busy, onRefresh }) {
   return (
     <header class="app-header">
       <div class="brand-mark" aria-label="Preset 1A"><strong>1</strong><span>A</span></div>
-      <div class="brand-copy"><small>SATELLER</small><h1>CHIMERA MULTI FX</h1></div>
+      <div class="brand-copy"><small>van Es</small><h1>CHIMERA MULTI FX</h1></div>
       <div class="header-status" aria-label="System status">
         <span class={`transport ${connection}`}><i aria-hidden="true" />L:ST</span>
         <span class="status-readout">{cpu} <b>•</b> {audio} CPU</span>
