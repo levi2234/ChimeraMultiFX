@@ -34,7 +34,7 @@ function Header({ connection, daisyOnline, sampleRate, cpuUsage, busy, settingsO
 
   return (
     <header class="app-header">
-      <div class="brand-mark" aria-label="Preset 1A"><strong>1</strong><span>A</span></div>
+      <div class="brand-mark" aria-label="Preset 1A"><strong>1</strong><span>A</span></div> 
       <div class="brand-copy"><small>van Es</small><h1>CHIMERA MULTI FX</h1></div>
       <div class="header-status" aria-label="System status">
         <span class={`transport ${transportClass}`}><i aria-hidden="true" />{daisyOnline ? 'Online' : 'Offline'}</span>

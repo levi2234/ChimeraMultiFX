@@ -21,6 +21,17 @@ function Sheet({ title, eyebrow, onClose, children, className = '', style, actio
   );
 }
 
+function SettingsCategoryIcon({ type }) {
+  const paths = {
+    audio: <><path d="M3 12h3l2-6 4 12 3-9 2 3h4" /></>,
+    control: <><path d="M4 6h7M15 6h5M4 12h3M11 12h9M4 18h10M18 18h2" /><circle cx="13" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="16" cy="18" r="2" /></>,
+    interface: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>,
+    device: <><rect x="7" y="7" width="10" height="10" rx="2" /><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></>,
+  };
+
+  return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[type]}</svg>;
+}
+
 function SettingRow({ icon, title, description, value, status }) {
   return (
     <div class="setting-row">
@@ -45,28 +56,28 @@ export function SettingsSheet({ connection, daisyOnline, sampleRate, onClose }) 
     : 'Offline';
   const sections = [
     {
-      id: 'audio', number: '01', title: 'Audio', description: 'Engine quality and response',
+      id: 'audio', icon: 'audio', title: 'Audio', description: 'Engine quality and response',
       settings: [
         { icon: '◫', title: 'Sample rate', description: 'DSP processing frequency', value: sampleRate ? `${sampleRate / 1000} kHz` : '48 kHz', status: 'DEVICE' },
         { icon: '≈', title: 'Latency mode', description: 'Balance response and stability', value: 'Low', status: 'PLANNED' },
       ],
     },
     {
-      id: 'control', number: '02', title: 'Control', description: 'Pedal and external control',
+      id: 'control', icon: 'control', title: 'Control', description: 'Pedal and external control',
       settings: [
         { icon: '↗', title: 'Tap tempo', description: 'Global tempo source', value: 'Pedal', status: 'PLANNED' },
         { icon: '⌁', title: 'MIDI channel', description: 'Incoming control channel', value: 'Omni', status: 'PLANNED' },
       ],
     },
     {
-      id: 'interface', number: '03', title: 'Interface', description: 'Display and interaction',
+      id: 'interface', icon: 'interface', title: 'Interface', description: 'Display and interaction',
       settings: [
         { icon: '☼', title: 'Brightness', description: 'Pedal and display intensity', value: '80%', status: 'PLANNED' },
         { icon: '◉', title: 'Wake lock', description: 'Keep the control surface awake', value: 'On', status: 'PLANNED' },
       ],
     },
     {
-      id: 'device', number: '04', title: 'Device', description: 'Connection and maintenance',
+      id: 'device', icon: 'device', title: 'Device', description: 'Connection and maintenance',
       settings: [
         { icon: '●', title: 'DSP connection', description: 'Current transport status', value: connectionLabel, status: daisyOnline ? 'LIVE' : 'CHECK' },
         { icon: 'i', title: 'System info', description: 'Firmware, storage and diagnostics', value: 'View', status: 'PLANNED' },
@@ -104,7 +115,7 @@ export function SettingsSheet({ connection, daisyOnline, sampleRate, onClose }) 
                 aria-current={section.id === selectedSection && !normalizedQuery ? 'page' : undefined}
                 key={section.id}
               >
-                <span>{section.number}</span>
+                <span class="settings-category-icon"><SettingsCategoryIcon type={section.icon} /></span>
                 <div><strong>{section.title}</strong><small>{section.settings.length} settings</small></div>
                 <b aria-hidden="true">›</b>
               </button>
@@ -114,7 +125,7 @@ export function SettingsSheet({ connection, daisyOnline, sampleRate, onClose }) 
         <div class="settings-content">
           {visibleSections.map((section) => (
             <section class="settings-group" aria-labelledby={`${section.id}-settings-title`} key={section.id}>
-              <header><span>{section.number}</span><div><h3 id={`${section.id}-settings-title`}>{section.title}</h3><p>{section.description}</p></div></header>
+              <header><span class="settings-category-icon"><SettingsCategoryIcon type={section.icon} /></span><div><h3 id={`${section.id}-settings-title`}>{section.title}</h3><p>{section.description}</p></div></header>
               {section.settings.map((setting) => <SettingRow {...setting} key={setting.title} />)}
             </section>
           ))}

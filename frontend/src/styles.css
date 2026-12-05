@@ -127,6 +127,9 @@ button:disabled { cursor: default; opacity: .45; }
 .settings-sidebar nav button:hover { background: var(--surface); }
 .settings-sidebar nav button.is-selected { border-color: var(--border); background: var(--surface); box-shadow: inset 3px 0 0 var(--violet); }
 .settings-sidebar nav button > span { color: var(--violet); font-size: .52rem; font-weight: 850; }
+.settings-category-icon { display: grid; place-items: center; }
+.settings-category-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.settings-sidebar .settings-category-icon svg { width: 17px; height: 17px; }
 .settings-sidebar nav button div { display: grid; min-width: 0; gap: 3px; }
 .settings-sidebar nav button strong { font-size: .65rem; letter-spacing: .04em; text-transform: uppercase; }
 .settings-sidebar nav button small { color: var(--muted); font-size: .52rem; }
