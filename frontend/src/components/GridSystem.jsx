@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { Lane } from './Lane.jsx';
 
 function position(element) {
@@ -10,6 +10,51 @@ export function GridSystem({ lanes, info, metadata, onOpenEffect, quickEdit, sel
   const dragRef = useRef(null);
   const overRef = useRef(null);
   const suppressClickUntil = useRef(0);
+  const positionsRef = useRef(new Map());
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const current = new Map();
+    root.querySelectorAll('.effect-node-wrap[data-effect-name]').forEach((node) => {
+      const name = node.dataset.effectName;
+      const entries = current.get(name) || [];
+      entries.push({ node, rect: node.getBoundingClientRect() });
+      current.set(name, entries);
+    });
+
+    current.forEach((entries, name) => {
+      const previous = [...(positionsRef.current.get(name) || [])];
+      entries.forEach(({ node, rect }) => {
+        if (!previous.length) return;
+        let matchIndex = 0;
+        let matchDistance = Infinity;
+        previous.forEach((oldRect, index) => {
+          const distance = Math.hypot(rect.left - oldRect.left, rect.top - oldRect.top);
+          if (distance < matchDistance) {
+            matchDistance = distance;
+            matchIndex = index;
+          }
+        });
+        const [oldRect] = previous.splice(matchIndex, 1);
+        const deltaX = oldRect.left - rect.left;
+        const deltaY = oldRect.top - rect.top;
+        if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return;
+        node.animate(
+          [
+            { transform: `translate(${deltaX}px, ${deltaY}px)`, opacity: 0.78 },
+            { transform: 'translate(0, 0)', opacity: 1 },
+          ],
+          { duration: 420, easing: 'cubic-bezier(.22, .75, .2, 1)' },
+        );
+      });
+    });
+
+    positionsRef.current = new Map(
+      [...current].map(([name, entries]) => [name, entries.map(({ rect }) => rect)]),
+    );
+  }, [lanes]);
 
   useEffect(() => {
     const root = rootRef.current;

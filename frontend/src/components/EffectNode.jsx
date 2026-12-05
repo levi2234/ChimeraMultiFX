@@ -44,7 +44,7 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected
   };
 
   return (
-    <span class={`effect-node-wrap ${quickEdit ? 'is-quick-editing' : ''}`} style={{ '--effect-color': color }}>
+    <span class={`effect-node-wrap ${quickEdit ? 'is-quick-editing' : ''}`} style={{ '--effect-color': color }} data-effect-name={effect.name}>
       <button
         type="button"
         class={`effect-node ${effect.enabled ? '' : 'is-bypassed'} ${quickEdit ? 'is-quick-editing' : ''} ${selected ? 'is-selected' : ''}`}

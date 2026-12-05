@@ -226,6 +226,36 @@ export function AppController() {
     } catch (problem) { showError(problem); }
   }, [commands, info, lanes, mergeSlot, showError]);
 
+  const moveEffect = useCallback((fromLane, fromSlot, toLane, toSlot) => {
+    if (info?.offline) {
+      showError('Daisy unavailable; retry refresh');
+      return;
+    }
+
+    setQuickEdit(null);
+    setSheet(null);
+    setLanes((current) => {
+      const next = current.map((lane) => ({ ...lane, effects: [...lane.effects] }));
+      const source = next[fromLane];
+      const target = next[toLane];
+      const sourceIndex = source?.effects.findIndex((effect) => effect.slot === fromSlot) ?? -1;
+      if (!source || !target || sourceIndex < 0) return current;
+
+      const [moved] = source.effects.splice(sourceIndex, 1);
+      const insertIndex = Math.max(0, Math.min(toSlot, target.effects.length));
+      target.effects.splice(insertIndex, 0, moved);
+      [...new Set([fromLane, toLane])].forEach((laneIndex) => {
+        next[laneIndex].effects = next[laneIndex].effects.map((effect, slot) => ({ ...effect, lane: laneIndex, slot }));
+      });
+      return next;
+    });
+
+    return mutate(() => commands.move(fromLane, fromSlot, toLane, toSlot), {
+      laneIndexes: [fromLane, toLane],
+      closeSheet: true,
+    });
+  }, [commands, info, mutate, showError]);
+
   const selectedEffect = useMemo(() => {
     if (sheet?.type !== 'parameter') return null;
     return lanes[sheet.lane]?.effects.find((effect) => effect.slot === sheet.slot) || sheet.effect || null;
@@ -248,12 +278,7 @@ export function AppController() {
           onQuickRemove={removeEffect}
           onAdd={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'library', lane })}
           onRoute={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'route', lane })}
-          onMove={(fromLane, fromSlot, toLane, toSlot) => info?.offline
-            ? showError('Daisy unavailable; retry refresh')
-            : mutate(() => commands.move(fromLane, fromSlot, toLane, toSlot), {
-                laneIndexes: [fromLane, toLane],
-                closeSheet: true,
-              })}
+          onMove={moveEffect}
         />
       ) : <div class="boot-state"><span class="spinner" />CONNECTING TO DSP</div>}
 
