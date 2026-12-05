@@ -3,6 +3,7 @@
 #include <LittleFS.h>
 #include <WiFi.h>
 #include "DaisyBridge.h"
+#include "StorageManager.h"
 
 #ifndef CHIMERA_FIRMWARE_VERSION
 #define CHIMERA_FIRMWARE_VERSION "0.1.0"
@@ -92,7 +93,14 @@ void handleSystemStatus() {
 	const bool wifiConnected = WiFi.status() == WL_CONNECTED;
 	const size_t storageTotal = LittleFS.totalBytes();
 	const size_t storageUsed = LittleFS.usedBytes();
-	const String response = "{\"api_version\":1,\"schema_version\":1"
+	const StorageManager::Status sd = StorageManager::status();
+	const DaisyBridge::Reply daisyStorageReply = DaisyBridge::transactCommand("storage");
+	String daisyStorage = daisyStorageReply.body;
+	daisyStorage.trim();
+	if (!daisyStorageReply.complete || !daisyStorage.startsWith("{")) {
+		daisyStorage = "{\"mounted\":false,\"readable\":false,\"writable\":false,\"filesystem\":\"unknown\",\"total_bytes\":0,\"used_bytes\":0,\"roles\":[\"samples\",\"loops\",\"impulse_responses\"],\"last_error\":\"status_unavailable\"}";
+	}
+	const String response = "{\"api_version\":1,\"schema_version\":2"
 		",\"device_name\":\"Chimera MultiFX\""
 		",\"firmware_version\":\"" CHIMERA_FIRMWARE_VERSION "\""
 		",\"build\":\"" __DATE__ " " __TIME__ "\""
@@ -101,9 +109,19 @@ void handleSystemStatus() {
 		+ ",\"wifi\":{\"connected\":" + String(wifiConnected ? "true" : "false")
 		+ ",\"ip\":\"" + (wifiConnected ? WiFi.localIP().toString() : String()) + "\""
 		+ ",\"rssi_dbm\":" + String(wifiConnected ? WiFi.RSSI() : 0) + "}"
-		+ ",\"storage\":{\"mounted\":" + String(storageTotal > 0 ? "true" : "false")
-		+ ",\"type\":\"littlefs\",\"total_bytes\":" + String(storageTotal)
-		+ ",\"used_bytes\":" + String(storageUsed) + "}"
+		+ ",\"storage\":{\"littlefs\":{\"mounted\":" + String(storageTotal > 0 ? "true" : "false")
+		+ ",\"readable\":true,\"writable\":true,\"filesystem\":\"littlefs\",\"total_bytes\":" + String(storageTotal)
+		+ ",\"used_bytes\":" + String(storageUsed)
+		+ ",\"roles\":[\"web_ui\"]}"
+		+ ",\"esp32_sd\":{\"mounted\":" + String(sd.mounted ? "true" : "false")
+		+ ",\"readable\":" + String(sd.readable ? "true" : "false")
+		+ ",\"writable\":" + String(sd.writable ? "true" : "false")
+		+ ",\"filesystem\":\"" + sd.filesystem + "\""
+		+ ",\"total_bytes\":" + String(sd.totalBytes)
+		+ ",\"used_bytes\":" + String(sd.usedBytes)
+		+ ",\"roles\":[\"presets\",\"backups\",\"logs\",\"managed_assets\"]"
+		+ ",\"last_error\":\"" + sd.lastError + "\"}"
+		+ ",\"daisy_sd\":" + daisyStorage + "}"
 		+ ",\"bridge\":{\"uart_started\":" + String(stats.uartStarted ? "true" : "false")
 		+ ",\"uart_backoff_active\":" + String(stats.uartBackoffActive ? "true" : "false")
 		+ ",\"commands\":" + String(stats.commandCount)

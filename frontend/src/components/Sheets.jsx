@@ -62,7 +62,18 @@ function formatUptime(milliseconds) {
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes)) return 'Unavailable';
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+function storageDescription(device, unavailableText) {
+  if (!device?.mounted) return device?.last_error ? `${unavailableText} · ${device.last_error.replaceAll('_', ' ')}` : unavailableText;
+  return `${formatBytes(device.used_bytes)} used of ${formatBytes(device.total_bytes)}`;
+}
+
+function storageUsage(device) {
+  if (!device?.mounted || !device.total_bytes) return 'Unavailable';
+  return `${Math.round((device.used_bytes / device.total_bytes) * 100)}% used`;
 }
 
 function PreferenceSelect({ label, value, options, onChange }) {
@@ -143,10 +154,10 @@ export function SettingsSheet({
     : 'Offline';
   const bridge = system?.bridge || {};
   const storage = system?.storage || {};
+  const littleFs = storage.littlefs || (storage.type === 'littlefs' ? storage : {});
+  const esp32Sd = storage.esp32_sd || {};
+  const daisySd = storage.daisy_sd || {};
   const wifi = system?.wifi || {};
-  const storagePercent = storage.total_bytes
-    ? Math.round((storage.used_bytes / storage.total_bytes) * 100)
-    : null;
 
   const sections = [
     {
@@ -196,11 +207,13 @@ export function SettingsSheet({
       ],
     },
     {
-      id: 'storage', icon: 'storage', title: 'Storage', description: 'Current capacity and future expansion',
+      id: 'storage', icon: 'storage', title: 'Storage', description: 'Optional storage health and assigned content roles',
       settings: [
-        { icon: '◆', title: 'ESP32 internal storage', description: `${formatBytes(storage.used_bytes)} used of ${formatBytes(storage.total_bytes)}`, value: storagePercent === null ? 'Unavailable' : `${storagePercent}% used`, status: storage.mounted ? 'LITTLEFS' : 'UNAVAILABLE' },
-        { icon: '▣', title: 'Daisy SD storage', description: 'Preset storage will follow the core settings architecture', value: 'Not configured', status: 'PLANNED', disabled: true },
-        { icon: '⇩', title: 'Backup and restore', description: 'Versioned settings and preset archive', value: 'Not available', status: 'PLANNED', disabled: true },
+        { icon: '◆', title: 'ESP32 internal storage', description: storageDescription(littleFs, 'Frontend storage unavailable'), value: storageUsage(littleFs), status: littleFs.mounted ? 'LITTLEFS · WEB UI' : 'UNAVAILABLE' },
+        { icon: '▤', title: 'ESP32 SD card', description: storageDescription(esp32Sd, 'Optional controller storage is offline'), value: storageUsage(esp32Sd), status: esp32Sd.mounted ? `${esp32Sd.filesystem?.toUpperCase() || 'FAT'} · ${esp32Sd.writable ? 'READ / WRITE' : 'READ ONLY'}` : 'OPTIONAL' },
+        { icon: '▣', title: 'Daisy SD card', description: storageDescription(daisySd, 'Optional audio storage is offline'), value: storageUsage(daisySd), status: daisySd.mounted ? `${daisySd.filesystem?.toUpperCase() || 'EXFAT'} · ${daisySd.writable ? 'READ / WRITE' : 'READ ONLY'}` : 'OPTIONAL' },
+        { icon: '♫', title: 'Audio assets', description: 'Samples, loops, and impulse responses are assigned to Daisy SD', value: daisySd.mounted ? 'Ready' : 'Unavailable', status: 'OPTIONAL', disabled: !daisySd.mounted },
+        { icon: '⇩', title: 'Presets and backups', description: 'Presets, backups, logs, and managed assets are assigned to ESP32 SD', value: esp32Sd.mounted ? 'Storage ready' : 'Unavailable', status: 'FILES API PLANNED', disabled: true },
       ],
     },
     {

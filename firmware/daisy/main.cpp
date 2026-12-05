@@ -7,13 +7,14 @@
 #include "daisy_seed.h"
 #include "Router.h"
 #include "SerialController.h"
+#include "include/core/DaisyStorage.h"
 
 using namespace daisy;
 
 // ==========================================
 // Hardware & Global State
 // ==========================================
-static DaisySeed hw; 
+static DaisySeed hw;
 static Router router; // Audio routing engine that manages lanes and effects
 static SerialController serial; // UART command interface that allows dynamic control of the router and effects
 static UartHandler esp_uart;
@@ -59,6 +60,8 @@ int main(void) {
     hw.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     float sr = hw.AudioSampleRate();
 
+    DaisyStorage::Init();
+
     // Initialize USB CDC for serial communication
     hw.usb_handle.Init(UsbHandle::FS_INTERNAL);
     System::Delay(500);  // Give USB time to enumerate on the host PC
@@ -72,6 +75,14 @@ int main(void) {
     esp_uart.Init(esp_uart_config);
 
     serial.Init(&router, sr, &hw.usb_handle, &esp_uart);
+    const DaisyStorage::Status& storage = DaisyStorage::GetStatus();
+    serial.SetStorageStatus(storage.mounted,
+                            storage.readable,
+                            storage.writable,
+                            storage.total_bytes,
+                            storage.used_bytes,
+                            storage.filesystem,
+                            storage.last_error);
     serial.StartUartDmaReceive(esp_uart_rx_dma_buffer,
                                sizeof(esp_uart_rx_dma_buffer),
                                EspUartRxCallback,

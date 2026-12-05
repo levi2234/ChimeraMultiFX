@@ -123,6 +123,22 @@ public:
         transport_.StartUartDmaReceive(buffer, size, callback, context);
     }
 
+    void SetStorageStatus(bool mounted,
+                          bool readable,
+                          bool writable,
+                          uint64_t total_bytes,
+                          uint64_t used_bytes,
+                          const char* filesystem,
+                          const char* last_error) {
+        storage_mounted_ = mounted;
+        storage_readable_ = readable;
+        storage_writable_ = writable;
+        storage_total_bytes_ = total_bytes;
+        storage_used_bytes_ = used_bytes;
+        storage_filesystem_ = filesystem ? filesystem : "unknown";
+        storage_last_error_ = last_error ? last_error : "unknown";
+    }
+
     void BeginAudioCallback(size_t samples) {
         if (samples == 0 || sample_rate_ <= 0.0f) return;
         if (!cpu_load_meter_initialized_) {
@@ -184,6 +200,13 @@ private:
     volatile bool usb_rx_overflowed_ = false;
     daisy::CpuLoadMeter cpu_load_meter_;
     bool cpu_load_meter_initialized_ = false;
+    bool storage_mounted_ = false;
+    bool storage_readable_ = false;
+    bool storage_writable_ = false;
+    uint64_t storage_total_bytes_ = 0;
+    uint64_t storage_used_bytes_ = 0;
+    const char* storage_filesystem_ = "unknown";
+    const char* storage_last_error_ = "not_initialized";
     SerialTransport transport_;
 
     // ─── Command Dispatch ────────────────────────────────────────────────────
@@ -255,6 +278,7 @@ private:
         else if (strcmp(tokens[0], "setpin") == 0)  CmdSetPin(tokens, n);
         else if (strcmp(tokens[0], "getpin") == 0)  CmdGetPin(tokens, n);
         else if (strcmp(tokens[0], "cpu_usage") == 0)  CmdCpuUsage();
+        else if (strcmp(tokens[0], "storage") == 0) CmdStorage();
         else if (strcmp(tokens[0], "reset") == 0)  CmdReset();
         else Reply("ERR unknown command\n");
     }
@@ -569,7 +593,7 @@ private:
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"outputs\":[\"out1\",\"out2\",\"both\",\"none\"],");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"ping\",\"loopback\",\"cpu_usage\",\"dfu\"]}\n");
+             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);
     }
 
@@ -611,6 +635,25 @@ private:
     void CmdCpuUsage() {
         const uint32_t usage = audio_cpu_usage_hundredths_;
         Reply("CPU Usage: %u.%02u%%\n", usage / 100, usage % 100);
+    }
+
+    void CmdStorage() {
+        int pos = 0;
+        Append(json_buf_, JSON_BUF_LEN, pos,
+               "{\"mounted\":%s,\"readable\":%s,\"writable\":%s,"
+               "\"filesystem\":\"%s\",\"total_bytes\":",
+               storage_mounted_ ? "true" : "false",
+               storage_readable_ ? "true" : "false",
+               storage_writable_ ? "true" : "false",
+               storage_filesystem_);
+        AppendUint64(json_buf_, JSON_BUF_LEN, pos, storage_total_bytes_);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"used_bytes\":");
+        AppendUint64(json_buf_, JSON_BUF_LEN, pos, storage_used_bytes_);
+        Append(json_buf_, JSON_BUF_LEN, pos,
+               ",\"roles\":[\"samples\",\"loops\",\"impulse_responses\"],"
+               "\"last_error\":\"%s\"}\n",
+               storage_last_error_);
+        SendBuffer(json_buf_, pos);
     }
 
     void CmdSetPin(char** t, int n) {
@@ -793,6 +836,17 @@ private:
 
     void AppendFloat(char* out, int max, int& pos, float value, int decimals) {
         SerialResponseBuilder::AppendFloat(out, max, pos, value, decimals);
+    }
+
+    void AppendUint64(char* out, int max, int& pos, uint64_t value) {
+        char digits[21];
+        int index = static_cast<int>(sizeof(digits)) - 1;
+        digits[index] = '\0';
+        do {
+            digits[--index] = static_cast<char>('0' + (value % 10));
+            value /= 10;
+        } while (value > 0 && index > 0);
+        SerialResponseBuilder::Append(out, max, pos, "%s", digits + index);
     }
 
     void SendBuffer(char* out, int len) {

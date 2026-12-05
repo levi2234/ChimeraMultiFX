@@ -4,6 +4,7 @@
 #include <WebSocketsServer.h>
 #include "BridgeServer.h"
 #include "DaisyBridge.h"
+#include "StorageManager.h"
 #include "WifiManager.h"
 
 namespace {
@@ -20,6 +21,7 @@ void setup() {
 	if (!LittleFS.begin(true)) {
 		Serial.println("LittleFS mount failed");
 	}
+	StorageManager::begin();
 	BridgeServer::setupRoutes(server, webSocket);
 	server.begin();
 	webSocket.begin();

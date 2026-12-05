@@ -69,3 +69,5 @@ desktop.ini
 #agents
 .agents/
 firmware/esp32/data/assets/
+
+Scripts/
