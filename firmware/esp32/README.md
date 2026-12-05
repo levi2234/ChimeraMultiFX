@@ -21,9 +21,6 @@ cd frontend
 npm install
 npm run build
 
-cd ../firmware/esp32
-pio run
-pio run --target upload
 pio run --target uploadfs
 ```
 
