@@ -31,7 +31,7 @@
  * the value by default is as defined in the BSP platform driver otherwise 30 secs
  */
 
-#define SD_TIMEOUT 30 * 1000
+#define SD_TIMEOUT 5 * 1000
 
 #define SD_DEFAULT_BLOCK_SIZE 512
 
@@ -56,9 +56,27 @@
 /* Private variables ---------------------------------------------------------*/
 /* Disk status */
 static volatile DSTATUS Stat = STA_NOINIT;
-//static volatile  UINT  WriteStatus = 0, ReadStatus = 0;
-static uint32_t WriteStatus = 0;
-static uint32_t ReadStatus  = 0;
+static volatile uint32_t WriteStatus = 0;
+static volatile uint32_t ReadStatus  = 0;
+static volatile uint32_t SdErrorFlag = 0;
+static SD_WriteDiagnostics LastWriteDiagnostics = {0};
+extern SD_HandleTypeDef hsd1;
+
+static void CaptureWriteDiagnostics(uint32_t stage)
+{
+    LastWriteDiagnostics.stage               = stage;
+    LastWriteDiagnostics.hal_error           = hsd1.ErrorCode;
+    LastWriteDiagnostics.hal_state           = hsd1.State;
+    LastWriteDiagnostics.card_state          = HAL_SD_GetCardState(&hsd1);
+    LastWriteDiagnostics.completion_callback = WriteStatus;
+    LastWriteDiagnostics.error_callback      = SdErrorFlag;
+}
+
+void SD_GetLastWriteDiagnostics(SD_WriteDiagnostics* diagnostics)
+{
+    if(diagnostics != NULL)
+        *diagnostics = LastWriteDiagnostics;
+}
 /* Private function prototypes -----------------------------------------------*/
 static DSTATUS SD_CheckStatus(BYTE lun);
 DSTATUS        SD_initialize(BYTE);
@@ -139,6 +157,7 @@ DRESULT SD_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
 {
     DRESULT res = RES_ERROR;
     ReadStatus  = 0;
+    SdErrorFlag = 0;
     uint32_t timeout;
 #if(ENABLE_SD_DMA_CACHE_MAINTENANCE == 1)
     uint32_t alignedAddr;
@@ -151,9 +170,10 @@ DRESULT SD_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
     {
         /* Wait that the reading process is completed or a timeout occurs */
         timeout = HAL_GetTick();
-        while((ReadStatus == 0) && ((HAL_GetTick() - timeout) < SD_TIMEOUT)) {}
-        /* incase of a timeout return error */
-        if(ReadStatus == 0)
+        while((ReadStatus == 0) && (SdErrorFlag == 0)
+              && ((HAL_GetTick() - timeout) < SD_TIMEOUT)) {}
+        /* incase of a timeout or transfer error return error */
+        if(ReadStatus == 0 || SdErrorFlag != 0)
         {
             res = RES_ERROR;
         }
@@ -196,6 +216,8 @@ DRESULT SD_write(BYTE lun, const BYTE *buff, DWORD sector, UINT count)
 {
     DRESULT res = RES_ERROR;
     WriteStatus = 0;
+    SdErrorFlag = 0;
+    LastWriteDiagnostics = (SD_WriteDiagnostics){0};
     uint32_t timeout;
 #if(ENABLE_SD_DMA_CACHE_MAINTENANCE == 1)
     uint32_t alignedAddr;
@@ -221,26 +243,36 @@ DRESULT SD_write(BYTE lun, const BYTE *buff, DWORD sector, UINT count)
     {
         /* Wait that writing process is completed or a timeout occurs */
         timeout = HAL_GetTick();
-        while((WriteStatus == 0) && ((HAL_GetTick() - timeout) < SD_TIMEOUT)) {}
-        /* incase of a timeout return error */
-        if(WriteStatus == 0)
+        while((WriteStatus == 0) && (SdErrorFlag == 0)
+              && ((HAL_GetTick() - timeout) < SD_TIMEOUT)) {}
+        if(SdErrorFlag != 0)
         {
-            res = RES_ERROR;
+            CaptureWriteDiagnostics(3);
+        }
+        else if(WriteStatus == 0)
+        {
+            CaptureWriteDiagnostics(2);
         }
         else
         {
-            WriteStatus = 0;
-            timeout     = HAL_GetTick();
+            timeout = HAL_GetTick();
 
             while((HAL_GetTick() - timeout) < SD_TIMEOUT)
             {
                 if(BSP_SD_GetCardState() == SD_TRANSFER_OK)
                 {
                     res = RES_OK;
+                    CaptureWriteDiagnostics(5);
                     break;
                 }
             }
+            if(res != RES_OK)
+                CaptureWriteDiagnostics(4);
         }
+    }
+    else
+    {
+        CaptureWriteDiagnostics(1);
     }
 
     return res;
@@ -317,7 +349,11 @@ void BSP_SD_WriteCpltCallback(void)
 void BSP_SD_ReadCpltCallback(void)
 {
     ReadStatus = 1;
-    //HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, 1);
+}
+
+void BSP_SD_ErrorCallback(void)
+{
+    SdErrorFlag = 1;
 }
 
 // Interrupts -- Not sure these belong here or elsewhere yet.
