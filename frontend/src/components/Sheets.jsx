@@ -3,7 +3,9 @@ import { ParameterKnob } from './ParameterKnob.jsx';
 import { useEffect, useState } from 'preact/hooks';
 
 function Sheet({ title, eyebrow, onClose, children, className = '', style, actions = null }) {
-  const layerClass = className.includes('cortex-library-sheet') ? 'sheet-layer is-left-drawer' : 'sheet-layer';
+  const layerClass = className.includes('cortex-library-sheet')
+    ? 'sheet-layer is-left-drawer'
+    : `sheet-layer${className.includes('settings-sheet') ? ' is-full-screen' : ''}`;
 
   return (
     <div class={layerClass} role="presentation">
@@ -16,6 +18,111 @@ function Sheet({ title, eyebrow, onClose, children, className = '', style, actio
         {children}
       </section>
     </div>
+  );
+}
+
+function SettingRow({ icon, title, description, value, status }) {
+  return (
+    <div class="setting-row">
+      <span class="setting-icon" aria-hidden="true">{icon}</span>
+      <div class="setting-copy">
+        <strong>{title}</strong>
+        <span>{description}</span>
+      </div>
+      <div class="setting-value">
+        <span>{value}</span>
+        {status && <small>{status}</small>}
+      </div>
+    </div>
+  );
+}
+
+export function SettingsSheet({ connection, daisyOnline, sampleRate, onClose }) {
+  const [selectedSection, setSelectedSection] = useState('audio');
+  const [query, setQuery] = useState('');
+  const connectionLabel = daisyOnline
+    ? (connection === 'websocket' ? 'WebSocket' : 'HTTP')
+    : 'Offline';
+  const sections = [
+    {
+      id: 'audio', number: '01', title: 'Audio', description: 'Engine quality and response',
+      settings: [
+        { icon: '◫', title: 'Sample rate', description: 'DSP processing frequency', value: sampleRate ? `${sampleRate / 1000} kHz` : '48 kHz', status: 'DEVICE' },
+        { icon: '≈', title: 'Latency mode', description: 'Balance response and stability', value: 'Low', status: 'PLANNED' },
+      ],
+    },
+    {
+      id: 'control', number: '02', title: 'Control', description: 'Pedal and external control',
+      settings: [
+        { icon: '↗', title: 'Tap tempo', description: 'Global tempo source', value: 'Pedal', status: 'PLANNED' },
+        { icon: '⌁', title: 'MIDI channel', description: 'Incoming control channel', value: 'Omni', status: 'PLANNED' },
+      ],
+    },
+    {
+      id: 'interface', number: '03', title: 'Interface', description: 'Display and interaction',
+      settings: [
+        { icon: '☼', title: 'Brightness', description: 'Pedal and display intensity', value: '80%', status: 'PLANNED' },
+        { icon: '◉', title: 'Wake lock', description: 'Keep the control surface awake', value: 'On', status: 'PLANNED' },
+      ],
+    },
+    {
+      id: 'device', number: '04', title: 'Device', description: 'Connection and maintenance',
+      settings: [
+        { icon: '●', title: 'DSP connection', description: 'Current transport status', value: connectionLabel, status: daisyOnline ? 'LIVE' : 'CHECK' },
+        { icon: 'i', title: 'System info', description: 'Firmware, storage and diagnostics', value: 'View', status: 'PLANNED' },
+      ],
+    },
+  ];
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleSections = normalizedQuery
+    ? sections.map((section) => ({
+      ...section,
+      settings: section.settings.filter((setting) => `${setting.title} ${setting.description}`.toLowerCase().includes(normalizedQuery)),
+    })).filter((section) => section.settings.length)
+    : sections.filter((section) => section.id === selectedSection);
+
+  return (
+    <Sheet
+      title="Settings"
+      eyebrow="CHIMERA SYSTEM"
+      onClose={onClose}
+      className="settings-sheet"
+      actions={<button type="button" class="settings-done" onClick={onClose}>DONE</button>}
+    >
+      <div class="settings-workspace">
+        <aside class="settings-sidebar">
+          <label class="settings-search">
+            <span aria-hidden="true">⌕</span>
+            <input type="search" value={query} onInput={(event) => setQuery(event.currentTarget.value)} placeholder="Search settings" aria-label="Search settings" />
+          </label>
+          <nav aria-label="Settings categories">
+            {sections.map((section) => (
+              <button
+                type="button"
+                class={section.id === selectedSection && !normalizedQuery ? 'is-selected' : ''}
+                onClick={() => { setSelectedSection(section.id); setQuery(''); }}
+                aria-current={section.id === selectedSection && !normalizedQuery ? 'page' : undefined}
+                key={section.id}
+              >
+                <span>{section.number}</span>
+                <div><strong>{section.title}</strong><small>{section.settings.length} settings</small></div>
+                <b aria-hidden="true">›</b>
+              </button>
+            ))}
+          </nav>
+        </aside>
+        <div class="settings-content">
+          {visibleSections.map((section) => (
+            <section class="settings-group" aria-labelledby={`${section.id}-settings-title`} key={section.id}>
+              <header><span>{section.number}</span><div><h3 id={`${section.id}-settings-title`}>{section.title}</h3><p>{section.description}</p></div></header>
+              {section.settings.map((setting) => <SettingRow {...setting} key={setting.title} />)}
+            </section>
+          ))}
+          {!visibleSections.length && <div class="settings-empty"><strong>No settings found</strong><span>Try a different search term.</span></div>}
+          <p class="settings-note">Settings marked planned are an interface preview and do not change the device yet.</p>
+        </div>
+      </div>
+    </Sheet>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { GridSystem } from './components/GridSystem.jsx';
-import { EffectLibrarySheet, ParameterSheet, RouteSheet } from './components/Sheets.jsx';
+import { EffectLibrarySheet, ParameterSheet, RouteSheet, SettingsSheet } from './components/Sheets.jsx';
 import { CommandManager } from './protocol/CommandManager.js';
 
 const FALLBACK_INFO = {
@@ -27,7 +27,7 @@ const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane)
     : [],
 }));
 
-function Header({ connection, daisyOnline, sampleRate, cpuUsage, busy, onRefresh }) {
+function Header({ connection, daisyOnline, sampleRate, cpuUsage, busy, settingsOpen, onRefresh, onSettings }) {
   const cpu = Number.isFinite(cpuUsage) ? `${Math.round(cpuUsage)}%` : '42%';
   const audio = sampleRate ? `${sampleRate / 1000}K` : 'B PM';
   const transportClass = daisyOnline ? (connection === 'offline' ? 'http' : connection) : 'offline';
@@ -42,6 +42,15 @@ function Header({ connection, daisyOnline, sampleRate, cpuUsage, busy, onRefresh
         <button class="refresh-action" type="button" onClick={onRefresh} disabled={busy} aria-label="Refresh DSP state">↻</button>
       </div>
       <div class="mode-label">↗ TAP</div>
+      <button
+        class={`settings-action ${settingsOpen ? 'is-active' : ''}`}
+        type="button"
+        onClick={onSettings}
+        aria-label="Open settings"
+        aria-pressed={settingsOpen}
+      >
+        <span aria-hidden="true">⚙</span>
+      </button>
     </header>
   );
 }
@@ -264,7 +273,16 @@ export function AppController() {
 
   return (
     <div class="touch-app">
-      <Header connection={connection} daisyOnline={daisyOnline} sampleRate={info?.sample_rate} cpuUsage={cpuUsage} busy={busy} onRefresh={info ? refresh : initialize} />
+      <Header
+        connection={connection}
+        daisyOnline={daisyOnline}
+        sampleRate={info?.sample_rate}
+        cpuUsage={cpuUsage}
+        busy={busy}
+        settingsOpen={sheet?.type === 'settings'}
+        onRefresh={info ? refresh : initialize}
+        onSettings={() => setSheet((current) => current?.type === 'settings' ? null : { type: 'settings' })}
+      />
       {info ? (
         <GridSystem
           lanes={lanes}
@@ -282,6 +300,14 @@ export function AppController() {
         />
       ) : <div class="boot-state"><span class="spinner" />CONNECTING TO DSP</div>}
 
+      {sheet?.type === 'settings' && (
+        <SettingsSheet
+          connection={connection}
+          daisyOnline={daisyOnline}
+          sampleRate={info?.sample_rate}
+          onClose={() => setSheet(null)}
+        />
+      )}
       {sheet?.type === 'library' && info && (
         <EffectLibrarySheet
           lane={sheet.lane}
