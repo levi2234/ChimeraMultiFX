@@ -27,16 +27,17 @@ const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane)
     : [],
 }));
 
-function Header({ connection, sampleRate, cpuUsage, busy, onRefresh }) {
+function Header({ connection, daisyOnline, sampleRate, cpuUsage, busy, onRefresh }) {
   const cpu = Number.isFinite(cpuUsage) ? `${Math.round(cpuUsage)}%` : '42%';
   const audio = sampleRate ? `${sampleRate / 1000}K` : 'B PM';
+  const transportClass = daisyOnline ? (connection === 'offline' ? 'http' : connection) : 'offline';
 
   return (
     <header class="app-header">
       <div class="brand-mark" aria-label="Preset 1A"><strong>1</strong><span>A</span></div>
       <div class="brand-copy"><small>van Es</small><h1>CHIMERA MULTI FX</h1></div>
       <div class="header-status" aria-label="System status">
-        <span class={`transport ${connection}`}><i aria-hidden="true" />L:ST</span>
+        <span class={`transport ${transportClass}`}><i aria-hidden="true" />{daisyOnline ? 'Online' : 'Offline'}</span>
         <span class="status-readout">{cpu} <b>•</b> {audio} CPU</span>
         <button class="refresh-action" type="button" onClick={onRefresh} disabled={busy} aria-label="Refresh DSP state">↻</button>
       </div>
@@ -51,6 +52,7 @@ export function AppController() {
   const [cpuUsage, setCpuUsage] = useState(null);
   const [metadata, setMetadata] = useState({});
   const [connection, setConnection] = useState('offline');
+  const [daisyOnline, setDaisyOnline] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [quickEdit, setQuickEdit] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -68,8 +70,12 @@ export function AppController() {
     if (!info?.commands?.includes('cpu_usage')) return;
     try {
       setCpuUsage(await commands.cpuUsage({ dropIfBusy: true }));
+      setDaisyOnline(true);
     } catch (problem) {
-      if (problem?.message !== 'Bridge busy' && !/timeout|unavailable/i.test(problem?.message || '')) showError(problem);
+      if (problem?.message !== 'Bridge busy') {
+        if (/timeout|unavailable|failed to fetch|network/i.test(problem?.message || '')) setDaisyOnline(false);
+        else showError(problem);
+      }
     }
   }, [commands, info, showError]);
 
@@ -110,7 +116,11 @@ export function AppController() {
         const capabilities = await commands.info();
         setInfo(capabilities);
       }
-    } catch (problem) { showError(problem); }
+      setDaisyOnline(true);
+    } catch (problem) {
+      setDaisyOnline(false);
+      showError(problem);
+    }
     finally { setBusy(false); }
   }, [commands, info, refreshLanes, showError]);
 
@@ -170,10 +180,12 @@ export function AppController() {
       } else {
         setCpuUsage(null);
       }
+      setDaisyOnline(true);
       commands.connect().catch(() => setConnection('http'));
       if (!background) setBusy(false);
       return;
     } catch (problem) {
+      setDaisyOnline(false);
       lastError = problem;
     }
     if (!background) showError(lastError);
@@ -222,7 +234,7 @@ export function AppController() {
 
   return (
     <div class="touch-app">
-      <Header connection={connection} sampleRate={info?.sample_rate} cpuUsage={cpuUsage} busy={busy} onRefresh={info ? refresh : initialize} />
+      <Header connection={connection} daisyOnline={daisyOnline} sampleRate={info?.sample_rate} cpuUsage={cpuUsage} busy={busy} onRefresh={info ? refresh : initialize} />
       {info ? (
         <GridSystem
           lanes={lanes}
