@@ -27,9 +27,9 @@ const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane)
     : [],
 }));
 
-function Header({ connection, daisyOnline, sampleRate, cpuUsage, busy, settingsOpen, onRefresh, onSettings }) {
-  const cpu = Number.isFinite(cpuUsage) ? `${Math.round(cpuUsage)}%` : '42%';
-  const audio = sampleRate ? `${sampleRate / 1000}K` : 'B PM';
+function Header({ connection, daisyOnline, cpuUsage, busy, settingsOpen, onRefresh, onSettings }) {
+  const cpu = Number.isFinite(cpuUsage) ? Math.round(cpuUsage) : 42;
+  const bpm = 124;
   const transportClass = daisyOnline ? (connection === 'offline' ? 'http' : connection) : 'offline';
 
   return (
@@ -38,7 +38,7 @@ function Header({ connection, daisyOnline, sampleRate, cpuUsage, busy, settingsO
       <div class="brand-copy"><small>van Es</small><h1>CHIMERA MULTI FX</h1></div>
       <div class="header-status" aria-label="System status">
         <span class={`transport ${transportClass}`}><i aria-hidden="true" />{daisyOnline ? 'Online' : 'Offline'}</span>
-        <span class="status-readout">{cpu} <b>•</b> {audio} CPU</span>
+        <span class="status-readout">CPU {cpu}% <b>·</b> BPM: {bpm}</span>
         <button class="refresh-action" type="button" onClick={onRefresh} disabled={busy} aria-label="Refresh DSP state">↻</button>
       </div>
       <div class="mode-label">↗ TAP</div>
@@ -276,7 +276,6 @@ export function AppController() {
       <Header
         connection={connection}
         daisyOnline={daisyOnline}
-        sampleRate={info?.sample_rate}
         cpuUsage={cpuUsage}
         busy={busy}
         settingsOpen={sheet?.type === 'settings'}
