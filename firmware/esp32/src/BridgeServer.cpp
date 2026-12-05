@@ -1,15 +1,23 @@
 #include "BridgeServer.h"
 
 #include <LittleFS.h>
+#include <WiFi.h>
 #include "DaisyBridge.h"
 
+#ifndef CHIMERA_FIRMWARE_VERSION
+#define CHIMERA_FIRMWARE_VERSION "0.1.0"
+#endif
+
 namespace {
+constexpr uint32_t Esp32RestartDelayMs = 350;
 WebServer* server = nullptr;
 WebSocketsServer* webSocket = nullptr;
+bool esp32RestartPending = false;
+uint32_t esp32RestartRequestedMs = 0;
 
 void sendCorsHeaders() {
 	server->sendHeader("Access-Control-Allow-Origin", "*");
-	server->sendHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+	server->sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
 	server->sendHeader("Access-Control-Allow-Headers", "Content-Type");
 }
 
@@ -75,6 +83,47 @@ void handleHealth() {
 		+ ",\"timeouts\":" + String(stats.timeoutCount)
 		+ ",\"recoveries\":" + String(stats.recoveryCount) + "}";
 	server->send(200, "application/json", response);
+}
+
+void handleSystemStatus() {
+	sendCorsHeaders();
+	server->sendHeader("Cache-Control", "no-store");
+	const DaisyBridge::Stats stats = DaisyBridge::stats();
+	const bool wifiConnected = WiFi.status() == WL_CONNECTED;
+	const size_t storageTotal = LittleFS.totalBytes();
+	const size_t storageUsed = LittleFS.usedBytes();
+	const String response = "{\"api_version\":1,\"schema_version\":1"
+		",\"device_name\":\"Chimera MultiFX\""
+		",\"firmware_version\":\"" CHIMERA_FIRMWARE_VERSION "\""
+		",\"build\":\"" __DATE__ " " __TIME__ "\""
+		",\"uptime_ms\":" + String(millis())
+		+ ",\"free_heap_bytes\":" + String(ESP.getFreeHeap())
+		+ ",\"wifi\":{\"connected\":" + String(wifiConnected ? "true" : "false")
+		+ ",\"ip\":\"" + (wifiConnected ? WiFi.localIP().toString() : String()) + "\""
+		+ ",\"rssi_dbm\":" + String(wifiConnected ? WiFi.RSSI() : 0) + "}"
+		+ ",\"storage\":{\"mounted\":" + String(storageTotal > 0 ? "true" : "false")
+		+ ",\"type\":\"littlefs\",\"total_bytes\":" + String(storageTotal)
+		+ ",\"used_bytes\":" + String(storageUsed) + "}"
+		+ ",\"bridge\":{\"uart_started\":" + String(stats.uartStarted ? "true" : "false")
+		+ ",\"uart_backoff_active\":" + String(stats.uartBackoffActive ? "true" : "false")
+		+ ",\"commands\":" + String(stats.commandCount)
+		+ ",\"replies\":" + String(stats.replyCount)
+		+ ",\"timeouts\":" + String(stats.timeoutCount)
+		+ ",\"recoveries\":" + String(stats.recoveryCount) + "}}";
+	server->send(200, "application/json", response);
+}
+
+void handleDaisyRestartV1() {
+	sendCorsHeaders();
+	DaisyBridge::sendReset();
+	server->send(202, "application/json", "{\"accepted\":true,\"target\":\"daisy\"}");
+}
+
+void handleEsp32RestartV1() {
+	sendCorsHeaders();
+	esp32RestartPending = true;
+	esp32RestartRequestedMs = millis();
+	server->send(202, "application/json", "{\"accepted\":true,\"target\":\"esp32\"}");
 }
 
 void handleBridgePins() {
@@ -248,17 +297,28 @@ void setupRoutes(WebServer& routeServer, WebSocketsServer& socketServer) {
 	server->on("/", HTTP_GET, handleRoot);
 	server->on("/", HTTP_OPTIONS, handleOptions);
 	server->on("/health", HTTP_GET, handleHealth);
+	server->on("/api/v1/system", HTTP_GET, handleSystemStatus);
+	server->on("/api/v1/system", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/system/restart/daisy", HTTP_POST, handleDaisyRestartV1);
+	server->on("/api/v1/system/restart/daisy", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/system/restart/esp32", HTTP_POST, handleEsp32RestartV1);
+	server->on("/api/v1/system/restart/esp32", HTTP_OPTIONS, handleOptions);
 	server->on("/api/bridge/pins", HTTP_GET, handleBridgePins);
 	server->on("/api/gpio/read", HTTP_GET, handleGpioRead);
 	server->on("/api/gpio/write", HTTP_GET, handleGpioWrite);
 	server->on("/api/uart2/loopback", HTTP_GET, handleUartLoopback);
 	server->on("/api/bridge/selftest", HTTP_GET, handleBridgeSelfTest);
 	server->on("/api/bridge/reset", HTTP_POST, handleDaisyReset);
-	server->on("/api/bridge/reset", HTTP_GET, handleDaisyReset);
 	server->on("/api/daisy/command", HTTP_GET, handleDaisyCommand);
 	server->serveStatic("/app/", LittleFS, "/app/", "max-age=60");
 	server->serveStatic("/assets/", LittleFS, "/assets/", "max-age=60");
 	server->onNotFound(handleNotFound);
 	webSocket->onEvent(handleWebSocketEvent);
+}
+
+void processPendingActions() {
+	if (!esp32RestartPending || millis() - esp32RestartRequestedMs < Esp32RestartDelayMs) return;
+	esp32RestartPending = false;
+	ESP.restart();
 }
 }

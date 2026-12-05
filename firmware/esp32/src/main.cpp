@@ -29,6 +29,7 @@ void setup() {
 void loop() {
 	webSocket.loop();
 	server.handleClient();
+	BridgeServer::processPendingActions();
 	WifiManager::maintain();
 	delay(1);
 }

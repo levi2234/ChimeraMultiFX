@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { GridSystem } from './components/GridSystem.jsx';
 import { EffectLibrarySheet, ParameterSheet, RouteSheet, SettingsSheet } from './components/Sheets.jsx';
 import { CommandManager } from './protocol/CommandManager.js';
+import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 
 const FALLBACK_INFO = {
   sample_rate: null,
@@ -66,6 +67,7 @@ export function AppController() {
   const [quickEdit, setQuickEdit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [uiPreferences, setUiPreferences] = useState(loadUiPreferences);
   const commandRef = useRef(null);
   if (!commandRef.current) commandRef.current = new CommandManager(setConnection);
   const commands = commandRef.current;
@@ -203,6 +205,10 @@ export function AppController() {
   }, [commands, refreshLanes, showError]);
 
   useEffect(() => {
+    applyUiPreferences(uiPreferences);
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => initialize({ background: true }), 750);
     return () => window.clearTimeout(timer);
   }, [initialize]);
@@ -304,6 +310,14 @@ export function AppController() {
           connection={connection}
           daisyOnline={daisyOnline}
           sampleRate={info?.sample_rate}
+          cpuUsage={cpuUsage}
+          uiPreferences={uiPreferences}
+          onUiPreference={(name, value) => setUiPreferences((current) => {
+            const next = { ...current, [name]: value };
+            saveUiPreferences(next);
+            return next;
+          })}
+          onDaisyReconnect={() => initialize({ background: true })}
           onClose={() => setSheet(null)}
         />
       )}

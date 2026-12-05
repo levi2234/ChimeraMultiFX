@@ -54,8 +54,13 @@ pio run --target uploadfs
 ## Useful endpoints
 
 - `GET /health`
+- `GET /api/v1/system` — versioned system, Wi-Fi, storage, and bridge status
+- `POST /api/v1/system/restart/daisy` — restart the Daisy audio engine
+- `POST /api/v1/system/restart/esp32` — restart the ESP32 controller
 - `GET /api/daisy/command?cmd=ping`
 - `GET /api/bridge/selftest`
+
+Restart actions require confirmation in the browser UI. The LAN API is not authenticated yet, so do not expose the controller outside a trusted network.
 
 After boot, the board prints its IP address to the serial monitor. Use that address for the UI and API.
 

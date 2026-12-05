@@ -5,4 +5,5 @@
 
 namespace BridgeServer {
 void setupRoutes(WebServer& server, WebSocketsServer& webSocket);
+void processPendingActions();
 }

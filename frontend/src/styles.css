@@ -16,6 +16,36 @@
   touch-action: manipulation;
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #171817;
+  --surface: #212220;
+  --surface-2: #292a27;
+  --ink: #efeee9;
+  --muted: #a6a39b;
+  --border: #41413d;
+  --line: #61615b;
+  --accent: #66c7a5;
+  --violet: #b9a0c1;
+  --danger: #dc7a73;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --bg: #171817;
+    --surface: #212220;
+    --surface-2: #292a27;
+    --ink: #efeee9;
+    --muted: #a6a39b;
+    --border: #41413d;
+    --line: #61615b;
+    --accent: #66c7a5;
+    --violet: #b9a0c1;
+    --danger: #dc7a73;
+  }
+}
+
 * { box-sizing: border-box; }
 html, body, #app { width: 100%; min-height: 100%; margin: 0; background: var(--bg); }
 body {
@@ -33,6 +63,8 @@ button { border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 button:active { transform: scale(.98); }
 button:disabled { cursor: default; opacity: .45; }
+:root[data-theme="dark"] body { background: radial-gradient(circle at 9% 18%, #ffffff0a 0, transparent 32%), linear-gradient(120deg, #171817, #1d1e1c 55%, #151614); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] body { background: radial-gradient(circle at 9% 18%, #ffffff0a 0, transparent 32%), linear-gradient(120deg, #171817, #1d1e1c 55%, #151614); } }
 
 .touch-app { display: grid; grid-template-rows: 88px minmax(0, 1fr); height: 100dvh; overflow: hidden; background: transparent; }
 .app-header { position: relative; z-index: 20; display: flex; align-items: center; gap: 66px; min-width: 0; padding: 10px 29px 8px; border-bottom: 1px solid #c8c5be; }
@@ -153,6 +185,14 @@ button:disabled { cursor: default; opacity: .45; }
 .settings-empty strong { color: var(--ink); font-size: .78rem; }
 .settings-empty span { font-size: .62rem; }
 .settings-note { margin: 4px 2px 0; color: var(--muted); font-size: .58rem; text-align: right; }
+.settings-alert { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #d8aaa6; border-radius: 8px; background: color-mix(in srgb, var(--danger) 10%, var(--surface)); color: var(--danger); font-size: .62rem; font-weight: 700; }
+.setting-row.is-disabled .setting-icon, .setting-row.is-disabled .setting-copy { opacity: .52; }
+.setting-value select { min-width: 116px; height: 34px; padding: 0 28px 0 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--ink); font-size: .62rem; font-weight: 700; }
+.setting-action { min-width: 92px; min-height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--ink); font-size: .56rem; font-weight: 820; letter-spacing: .08em; }
+.setting-action:hover:not(:disabled) { border-color: var(--violet); }
+:root[data-density="compact"] .settings-sidebar nav button { min-height: 44px; }
+:root[data-density="compact"] .setting-row { min-height: 52px; padding-top: 7px; padding-bottom: 7px; }
+:root[data-density="compact"] .settings-group > header { min-height: 56px; }
 
 .cortex-library-sheet { width: min(380px, 90vw); height: 100dvh; max-height: none; padding: 0; overflow: hidden; border-top: 0; border-right: 1px solid var(--border); background: var(--bg); box-shadow: 12px 0 30px #25252518; animation: drawer-in .16s ease-out; }
 .cortex-library-sheet .sheet-header { display: none; }
@@ -280,7 +320,16 @@ button:disabled { cursor: default; opacity: .45; }
   .lane-row { min-height: 118px; }
 }
 
+:root[data-theme="dark"] :is(.header-status, .mode-label, .settings-action, .endpoint, .effect-node),
+:root[data-theme="system"] :is(.header-status, .mode-label, .settings-action, .endpoint, .effect-node) { background-color: var(--surface); }
+
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  :root[data-motion="system"] *,
+  :root[data-motion="system"] *::before,
+  :root[data-motion="system"] *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
