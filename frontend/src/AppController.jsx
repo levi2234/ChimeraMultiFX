@@ -329,7 +329,9 @@ export function AppController() {
         onQuickRemove={removeEffect}
         onFootswitchLearn={learnFootswitch}
         onFootswitchUnassign={removeFootswitchAssignment}
-        onAdd={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'library', lane })}
+        onAdd={(lane, slot) => info?.offline
+          ? showError('Daisy unavailable; retry refresh')
+          : setSheet({ type: 'library', lane, slot })}
         onRoute={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'route', lane })}
         onMove={moveEffect}
       />
@@ -354,10 +356,15 @@ export function AppController() {
         <EffectLibrarySheet
           lane={sheet.lane}
           effects={info.effects}
-          onChoose={(name) => mutate(() => commands.add(sheet.lane, name), {
-            laneIndexes: [sheet.lane],
-            closeSheet: true,
-          })}
+          onChoose={(name) => mutate(
+            () => Number.isInteger(sheet.slot)
+              ? commands.insert(sheet.lane, sheet.slot, name)
+              : commands.add(sheet.lane, name),
+            {
+              laneIndexes: [sheet.lane],
+              closeSheet: true,
+            },
+          )}
           onClose={() => setSheet(null)}
         />
       )}

@@ -41,7 +41,9 @@
 .footswitch-add { background: #f3f0ea; color: var(--ink); }
 .footswitch-add.is-learning { background: #9a83a2; color: #fff; }
 .quick-remove { background: #e9857f; color: #fff; font-size: 1rem; }
-.drop-zone { display: block; flex: 0 0 20px; width: 20px; height: 76px; border-radius: 8px; transition: width .3s cubic-bezier(.22, .75, .2, 1), flex-basis .3s cubic-bezier(.22, .75, .2, 1), background .24s ease, box-shadow .24s ease; }
+.drop-zone { position: relative; display: block; flex: 0 0 20px; width: 20px; height: 76px; border-radius: 8px; transition: width .3s cubic-bezier(.22, .75, .2, 1), flex-basis .3s cubic-bezier(.22, .75, .2, 1), background .24s ease, box-shadow .24s ease; }
 .drop-zone.is-drop-target { width: 30px; flex-basis: 30px; background: #9a83a21f; box-shadow: inset 0 0 0 1px var(--violet); }
+.insert-node { position: absolute; top: 50%; left: 50%; z-index: 4; display: grid; width: 18px; height: 28px; padding: 0 0 2px; place-items: center; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--muted); font-size: 1rem; font-weight: 400; line-height: 1; opacity: .78; transform: translate(-50%, -50%); transition: color .15s ease, opacity .15s ease, transform .15s ease; }
+.insert-node:hover, .insert-node:focus-visible { background: transparent; color: var(--violet); opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
 .add-node { z-index: 2; display: grid; flex: 0 0 76px; width: 76px; height: 76px; place-items: center; border: 1px solid var(--border); border-radius: 14px; background: #f3f0ea9c; color: var(--ink); font-size: 1.7rem; font-weight: 350; transition: background .15s ease, border-color .15s ease, color .15s ease; }
 .add-node:hover { border-color: #aaa79f; background: var(--surface); }

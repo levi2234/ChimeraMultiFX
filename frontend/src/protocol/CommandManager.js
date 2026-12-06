@@ -187,6 +187,7 @@ export class CommandManager {
   tapTempo() { return this.json('tempo tap'); }
   setTempo(bpm) { return this.json(`tempo set ${bpm}`); }
   add(lane, effect) { return this.send(`add ${lane} ${effect}`); }
+  insert(lane, slot, effect) { return this.send(`insert ${lane} ${slot} ${effect}`); }
   remove(lane, slot) { return this.send(`remove ${lane} ${slot}`); }
   clear(lane) { return this.send(`clear ${lane}`); }
   move(fromLane, fromSlot, toLane, toSlot) { return this.send(`move ${fromLane} ${fromSlot} ${toLane} ${toSlot}`); }

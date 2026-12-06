@@ -1,7 +1,18 @@
 import { EffectNode } from './EffectNode.jsx';
 
-function DropZone({ lane, slot }) {
-  return <span class="drop-zone" data-lane={lane} data-slot={slot} aria-hidden="true" />;
+function DropZone({ lane, slot, showAdd, onAdd }) {
+  return (
+    <span class="drop-zone" data-lane={lane} data-slot={slot}>
+      {showAdd && (
+        <button
+          type="button"
+          class="insert-node"
+          onClick={() => onAdd(lane, slot)}
+          aria-label={`Add effect at position ${slot + 1} in lane ${lane + 1}`}
+        >+</button>
+      )}
+    </span>
+  );
 }
 
 function Endpoint({ side, value, lane, primary, onPress }) {
@@ -28,7 +39,7 @@ export function Lane({ lane, metadata, onOpenEffect, quickEdit, selection, foots
         <div class="chain-content">
           {lane.effects.map((effect, index) => (
             <span class="effect-position" key={`${effect.name}-${effect.slot}`}>
-              <DropZone lane={lane.lane} slot={index} />
+              <DropZone lane={lane.lane} slot={index} showAdd={index > 0} onAdd={onAdd} />
               <EffectNode
                 effect={effect}
                 lane={lane.lane}
@@ -46,7 +57,7 @@ export function Lane({ lane, metadata, onOpenEffect, quickEdit, selection, foots
             </span>
           ))}
           <DropZone lane={lane.lane} slot={lane.effects.length} />
-          <button type="button" class="add-node" onClick={() => onAdd(lane.lane)} aria-label={`Add effect to lane ${lane.lane + 1}`}>+</button>
+          <button type="button" class="add-node" onClick={() => onAdd(lane.lane)} aria-label={`Add effect to end of lane ${lane.lane + 1}`}>+</button>
         </div>
       </div>
       <Endpoint side="output" value={lane.output} lane={lane.lane} primary={primary} onPress={() => onRoute(lane.lane)} />
