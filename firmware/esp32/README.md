@@ -19,7 +19,7 @@ This firmware runs on the ESP32 and provides the pedal's control surface, Wi-Fi 
 
 Connect the MCP23017 SDA and SCL lines to ESP32 GPIO21 and GPIO22. Connect four normally-open momentary switches from GPA0-GPA3 to ground. The firmware enables the MCP23017 pull-ups, discovers addresses `0x20` through `0x27`, and debounces each switch.
 
-By default, switches 1-4 toggle slots 1-4 in lane 1. Open **Settings → Footswitches** to assign each switch to any currently loaded effect or leave it unassigned. Assignments are stored in ESP32 NVS and survive restarts. If effects are moved or removed, the settings screen marks the old slot as missing until it is reassigned.
+By default, switches 1-4 toggle slots 1-4 in lane 1. Long-press an effect and select its `F+`/`F#` action to open the assignment panel. Select `+ Assign`, then press a physical footswitch within 20 seconds. Learning adds the effect to that switch, so one switch can independently invert several effects. Select an `F# ×` chip to remove only that switch/effect mapping. The assignment press is consumed and mappings are stored in ESP32 NVS across restarts.
 
 ## Build and upload
 
@@ -64,8 +64,11 @@ pio run --target uploadfs
 - `GET /api/v1/system` — versioned system, Wi-Fi, storage, and bridge status
 - `POST /api/v1/system/restart/daisy` — restart the Daisy audio engine
 - `POST /api/v1/system/restart/esp32` — restart the ESP32 controller
-- `GET /api/v1/footswitches` — MCP23017 status and current assignments
-- `POST /api/v1/footswitches?button=0&lane=0&slot=0` — persist an assignment (`lane=-1&slot=-1` unassigns)
+- `GET /api/v1/footswitches` — MCP23017 status, current assignments, and active learn target
+- `POST /api/v1/footswitches?button=0&lane=0&slot=0` — add one switch/effect mapping
+- `DELETE /api/v1/footswitches?button=0&lane=0&slot=0` — remove one switch/effect mapping
+- `POST /api/v1/footswitches/learn?lane=0&slot=0` — wait up to 20 seconds for the next footswitch press and add it
+- `DELETE /api/v1/footswitches/learn` — cancel active assignment learning
 - `GET /api/daisy/command?cmd=ping`
 - `GET /api/bridge/selftest`
 

@@ -18,7 +18,7 @@ function Endpoint({ side, value, lane, primary, onPress }) {
   );
 }
 
-export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, selection, onQuickEdit, onQuickBypass, onQuickRemove, onAdd, onRoute }) {
+export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, selection, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign, onAdd, onRoute }) {
   const primary = lane.lane === 0;
   const visibleEffects = lane.effects;
   return (
@@ -37,9 +37,12 @@ export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, selection,
                 onOpen={onOpenEffect}
                 quickEdit={quickEdit?.lane === lane.lane && quickEdit?.slot === effect.slot}
                 selected={selection?.lane === lane.lane && selection?.slot === effect.slot}
+                footswitches={footswitches}
                 onQuickEdit={onQuickEdit}
                 onQuickBypass={onQuickBypass}
                 onQuickRemove={onQuickRemove}
+                onFootswitchLearn={onFootswitchLearn}
+                onFootswitchUnassign={onFootswitchUnassign}
               />
             </span>
           ))}

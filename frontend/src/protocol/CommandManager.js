@@ -64,14 +64,31 @@ export class CommandManager {
         const message = String(event.data).trim();
         if (message.startsWith('EVENT ')) {
           const fields = message.split(/\s+/);
-          const bridgeEvent = fields[1] === 'slot_changed' && fields.length === 5
-            ? {
-                type: fields[1],
-                lane: Number(fields[2]),
-                slot: Number(fields[3]),
-                enabled: fields[4] === '1',
-              }
-            : { type: 'unknown', raw: message };
+          let bridgeEvent = { type: 'unknown', raw: message };
+          if (fields[1] === 'slot_changed' && fields.length === 5) {
+            bridgeEvent = {
+              type: fields[1],
+              lane: Number(fields[2]),
+              slot: Number(fields[3]),
+              enabled: fields[4] === '1',
+            };
+          } else if ((fields[1] === 'footswitch_assigned' || fields[1] === 'footswitch_unassigned')
+            && fields.length === 5) {
+            bridgeEvent = {
+              type: fields[1],
+              button: Number(fields[2]),
+              lane: Number(fields[3]),
+              slot: Number(fields[4]),
+            };
+          } else if (fields[1] === 'footswitch_learn_started' && fields.length === 4) {
+            bridgeEvent = {
+              type: fields[1],
+              lane: Number(fields[2]),
+              slot: Number(fields[3]),
+            };
+          } else if (fields[1] === 'footswitch_learn_cancelled') {
+            bridgeEvent = { type: fields[1] };
+          }
           this.eventListeners.forEach((listener) => listener(bridgeEvent));
           return;
         }

@@ -41,3 +41,17 @@ export function assignFootswitch(button, lane, slot) {
   const parameters = new URLSearchParams({ button, lane, slot });
   return requestApi(`/footswitches?${parameters}`, { method: 'POST' });
 }
+
+export function unassignFootswitch(button, lane, slot) {
+  const parameters = new URLSearchParams({ button, lane, slot });
+  return requestApi(`/footswitches?${parameters}`, { method: 'DELETE' });
+}
+
+export function startFootswitchLearn(lane, slot) {
+  const parameters = new URLSearchParams({ lane, slot });
+  return requestApi(`/footswitches/learn?${parameters}`, { method: 'POST' });
+}
+
+export function cancelFootswitchLearn() {
+  return requestApi('/footswitches/learn', { method: 'DELETE' });
+}

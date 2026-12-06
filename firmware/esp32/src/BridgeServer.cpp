@@ -19,7 +19,7 @@ uint32_t esp32RestartRequestedMs = 0;
 
 void sendCorsHeaders() {
 	server->sendHeader("Access-Control-Allow-Origin", "*");
-	server->sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+	server->sendHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
 	server->sendHeader("Access-Control-Allow-Headers", "Content-Type");
 }
 
@@ -234,16 +234,27 @@ void handleDaisyReset() {
 void handleFootswitchesGet() {
 	sendCorsHeaders();
 	server->sendHeader("Cache-Control", "no-store");
+	const ButtonManager::LearnTarget learn = ButtonManager::learnTarget();
 	String response = "{\"available\":" + String(ButtonManager::available() ? "true" : "false")
 		+ ",\"address\":" + String(ButtonManager::address())
 		+ ",\"pressedMask\":" + String(ButtonManager::pressedMask())
 		+ ",\"rawPressedMask\":" + String(ButtonManager::rawPressedMask())
-		+ ",\"readErrors\":" + String(ButtonManager::readErrorCount()) + ",\"assignments\":[";
+		+ ",\"readErrors\":" + String(ButtonManager::readErrorCount())
+		+ ",\"learning\":{\"active\":" + String(learn.active ? "true" : "false")
+		+ ",\"lane\":" + String(learn.lane) + ",\"slot\":" + String(learn.slot) + "}"
+		+ ",\"assignments\":[";
+	bool firstAssignment = true;
 	for (uint8_t button = 0; button < ButtonManager::ButtonCount; ++button) {
-		if (button) response += ',';
-		const ButtonManager::Assignment assignment = ButtonManager::assignment(button);
-		response += "{\"button\":" + String(button) + ",\"lane\":" + String(assignment.lane)
-			+ ",\"slot\":" + String(assignment.slot) + "}";
+		const uint32_t mask = ButtonManager::assignmentMask(button);
+		for (uint8_t lane = 0; lane < 4; ++lane) {
+			for (uint8_t slot = 0; slot < 8; ++slot) {
+				if ((mask & (uint32_t{1} << (lane * 8 + slot))) == 0) continue;
+				if (!firstAssignment) response += ',';
+				firstAssignment = false;
+				response += "{\"button\":" + String(button) + ",\"lane\":" + String(lane)
+					+ ",\"slot\":" + String(slot) + "}";
+			}
+		}
 	}
 	response += "]}";
 	server->send(200, "application/json", response);
@@ -258,11 +269,57 @@ void handleFootswitchesAssign() {
 	const int button = server->arg("button").toInt();
 	const int lane = server->arg("lane").toInt();
 	const int slot = server->arg("slot").toInt();
-	if (!ButtonManager::setAssignment(button, lane, slot)) {
+	if (!ButtonManager::addAssignment(button, lane, slot)) {
 		server->send(400, "application/json", "{\"error\":\"invalid_assignment\"}");
 		return;
 	}
+	BridgeServer::notifyFootswitchAssigned(button, lane, slot);
 	server->send(200, "application/json", "{\"saved\":true}");
+}
+
+void handleFootswitchesUnassign() {
+	sendCorsHeaders();
+	if (!server->hasArg("button") || !server->hasArg("lane") || !server->hasArg("slot")) {
+		server->send(400, "application/json", "{\"error\":\"missing_assignment_parameter\"}");
+		return;
+	}
+	const int button = server->arg("button").toInt();
+	const int lane = server->arg("lane").toInt();
+	const int slot = server->arg("slot").toInt();
+	if (!ButtonManager::removeAssignment(button, lane, slot)) {
+		server->send(400, "application/json", "{\"error\":\"invalid_assignment\"}");
+		return;
+	}
+	BridgeServer::notifyFootswitchUnassigned(button, lane, slot);
+	server->send(200, "application/json", "{\"saved\":true}");
+}
+
+void handleFootswitchLearnStart() {
+	sendCorsHeaders();
+	if (!server->hasArg("lane") || !server->hasArg("slot")) {
+		server->send(400, "application/json", "{\"error\":\"missing_learn_parameter\"}");
+		return;
+	}
+	const int lane = server->arg("lane").toInt();
+	const int slot = server->arg("slot").toInt();
+	if (!ButtonManager::available()) {
+		server->send(503, "application/json", "{\"error\":\"footswitch_hardware_offline\"}");
+		return;
+	}
+	if (!ButtonManager::startLearning(lane, slot)) {
+		server->send(400, "application/json", "{\"error\":\"invalid_learn_target\"}");
+		return;
+	}
+	BridgeServer::notifyFootswitchLearnStarted(lane, slot);
+	server->send(202, "application/json", "{\"learning\":true}");
+}
+
+void handleFootswitchLearnCancel() {
+	sendCorsHeaders();
+	const bool wasLearning = ButtonManager::learnTarget().active;
+	ButtonManager::cancelLearning();
+	if (wasLearning) BridgeServer::notifyFootswitchLearnCancelled();
+	server->send(200, "application/json", "{\"learning\":false}");
 }
 
 void handleDaisyCommand() {
@@ -358,7 +415,11 @@ void setupRoutes(WebServer& routeServer, WebSocketsServer& socketServer) {
 	server->on("/api/v1/system/restart/esp32", HTTP_OPTIONS, handleOptions);
 	server->on("/api/v1/footswitches", HTTP_GET, handleFootswitchesGet);
 	server->on("/api/v1/footswitches", HTTP_POST, handleFootswitchesAssign);
+	server->on("/api/v1/footswitches", HTTP_DELETE, handleFootswitchesUnassign);
 	server->on("/api/v1/footswitches", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/footswitches/learn", HTTP_POST, handleFootswitchLearnStart);
+	server->on("/api/v1/footswitches/learn", HTTP_DELETE, handleFootswitchLearnCancel);
+	server->on("/api/v1/footswitches/learn", HTTP_OPTIONS, handleOptions);
 	server->on("/api/bridge/pins", HTTP_GET, handleBridgePins);
 	server->on("/api/gpio/read", HTTP_GET, handleGpioRead);
 	server->on("/api/gpio/write", HTTP_GET, handleGpioWrite);
@@ -383,5 +444,29 @@ void notifySlotChanged(uint8_t lane, uint8_t slot, bool enabled) {
 	String event = "EVENT slot_changed " + String(lane) + " " + String(slot)
 		+ " " + String(enabled ? 1 : 0);
 	webSocket->broadcastTXT(event);
+}
+
+void notifyFootswitchAssigned(uint8_t button, uint8_t lane, uint8_t slot) {
+	if (!webSocket) return;
+	String event = "EVENT footswitch_assigned " + String(button) + " "
+		+ String(lane) + " " + String(slot);
+	webSocket->broadcastTXT(event);
+}
+
+void notifyFootswitchUnassigned(uint8_t button, uint8_t lane, uint8_t slot) {
+	if (!webSocket) return;
+	String event = "EVENT footswitch_unassigned " + String(button) + " "
+		+ String(lane) + " " + String(slot);
+	webSocket->broadcastTXT(event);
+}
+
+void notifyFootswitchLearnStarted(uint8_t lane, uint8_t slot) {
+	if (!webSocket) return;
+	String event = "EVENT footswitch_learn_started " + String(lane) + " " + String(slot);
+	webSocket->broadcastTXT(event);
+}
+
+void notifyFootswitchLearnCancelled() {
+	if (webSocket) webSocket->broadcastTXT("EVENT footswitch_learn_cancelled");
 }
 }

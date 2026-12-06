@@ -118,9 +118,19 @@ button:disabled { cursor: default; opacity: .45; }
 .effect-node.is-bypassed::after { position: absolute; top: 7px; right: 7px; color: var(--muted); content: 'BYP'; font-size: .4rem; font-weight: 800; letter-spacing: .08em; }
 .effect-node.is-dragging { z-index: 30; opacity: .62; transform: scale(.98); box-shadow: 0 8px 18px #25252524; }
 .effect-node.is-quick-editing, .effect-node.is-selected { border-color: var(--effect-color); box-shadow: 0 0 0 2px color-mix(in srgb, var(--effect-color) 35%, transparent); }
+.effect-node.is-learning-footswitch { border-color: #8b69a3; box-shadow: 0 0 0 3px #9a83a252, 0 0 18px #9a83a266; animation: learn-pulse 1s ease-in-out infinite alternate; }
+.effect-learn-prompt { position: absolute; right: 4px; bottom: 4px; left: 4px; z-index: 2; padding: 3px 2px; border-radius: 4px; background: #9a83a2; color: #fff; font-size: .42rem; font-weight: 850; letter-spacing: .08em; }
+@keyframes learn-pulse { to { box-shadow: 0 0 0 4px #9a83a23b, 0 0 24px #9a83a27a; } }
 .effect-quick-actions { position: absolute; inset: -10px -10px auto -10px; z-index: 50; display: flex; justify-content: space-between; pointer-events: none; }
 .effect-quick-action { display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid var(--border); border-radius: 50%; color: var(--ink); font-size: .67rem; font-weight: 800; pointer-events: auto; box-shadow: 0 2px 6px #2525251f; }
 .quick-bypass { background: #ead788; }
+.quick-footswitch { background: #d8c8e1; color: #563d67; font-size: .56rem; }
+.quick-footswitch.is-learning { background: #9a83a2; color: #fff; }
+.effect-footswitch-panel { position: absolute; top: 20px; left: 50%; z-index: 60; display: flex; width: 120px; flex-wrap: wrap; gap: 4px; justify-content: center; padding: 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 5px 14px #2525252e; transform: translateX(-50%); }
+.effect-footswitch-panel .effect-quick-action { display: block; width: auto; height: 20px; padding: 0 6px; border-radius: 10px; font-size: .5rem; white-space: nowrap; }
+.footswitch-chip { background: #e8deed; color: #563d67; }
+.footswitch-add { background: #f3f0ea; color: var(--ink); }
+.footswitch-add.is-learning { background: #9a83a2; color: #fff; }
 .quick-remove { background: #e9857f; color: #fff; font-size: 1rem; }
 .drop-zone { display: block; flex: 0 0 20px; width: 20px; height: 76px; border-radius: 8px; transition: width .3s cubic-bezier(.22, .75, .2, 1), flex-basis .3s cubic-bezier(.22, .75, .2, 1), background .24s ease, box-shadow .24s ease; }
 .drop-zone.is-drop-target { width: 30px; flex-basis: 30px; background: #9a83a21f; box-shadow: inset 0 0 0 1px var(--violet); }

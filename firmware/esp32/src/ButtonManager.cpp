@@ -11,9 +11,12 @@ constexpr uint8_t GppuA = 0x0c;
 constexpr uint8_t GpioA = 0x12;
 constexpr uint32_t PollIntervalMs = 5;
 constexpr uint32_t DebounceMs = 30;
+constexpr uint32_t LearnTimeoutMs = 20000;
+constexpr uint8_t LaneCount = 4;
+constexpr uint8_t SlotCount = 8;
 
 Preferences preferences;
-ButtonManager::Assignment assignments[ButtonManager::ButtonCount];
+uint32_t assignmentMasks[ButtonManager::ButtonCount] = {};
 bool expanderAvailable = false;
 uint8_t expanderAddress = 0;
 volatile uint8_t stableState = 0x0f;
@@ -23,6 +26,8 @@ uint8_t candidateState = 0x0f;
 uint32_t candidateSince[ButtonManager::ButtonCount] = {};
 uint32_t lastPollAt = 0;
 uint32_t lastDiagnosticAt = 0;
+ButtonManager::LearnTarget pendingLearn = {false, -1, -1};
+uint32_t learnStartedAt = 0;
 
 bool writeRegister(uint8_t reg, uint8_t value) {
 	Wire.beginTransmission(expanderAddress);
@@ -41,39 +46,86 @@ bool readRegister(uint8_t reg, uint8_t& value) {
 }
 
 void loadAssignments() {
-	preferences.begin("footswitches", true);
+	preferences.begin("footswitches", false);
 	for (uint8_t button = 0; button < ButtonManager::ButtonCount; ++button) {
+		const String maskKey = "b" + String(button) + "m";
+		if (preferences.isKey(maskKey.c_str())) {
+			assignmentMasks[button] = preferences.getUInt(maskKey.c_str(), 0);
+			continue;
+		}
+
 		const String laneKey = "b" + String(button) + "l";
 		const String slotKey = "b" + String(button) + "s";
-		assignments[button].lane = preferences.getChar(laneKey.c_str(), 0);
-		assignments[button].slot = preferences.getChar(slotKey.c_str(), button);
+		const int8_t lane = preferences.getChar(laneKey.c_str(), 0);
+		const int8_t slot = preferences.getChar(slotKey.c_str(), button);
+		if (lane >= 0 && lane < LaneCount && slot >= 0 && slot < SlotCount) {
+			assignmentMasks[button] = uint32_t{1} << (lane * SlotCount + slot);
+		}
+		preferences.putUInt(maskKey.c_str(), assignmentMasks[button]);
 	}
 	preferences.end();
 }
 
-void dispatch(uint8_t button) {
-	const ButtonManager::Assignment target = assignments[button];
-	if (target.lane < 0 || target.slot < 0) return;
+void saveAssignmentMask(uint8_t button) {
+	preferences.begin("footswitches", false);
+	const String maskKey = "b" + String(button) + "m";
+	preferences.putUInt(maskKey.c_str(), assignmentMasks[button]);
+	preferences.end();
+}
 
-	const String statusCommand = "status lane " + String(target.lane);
-	const DaisyBridge::Reply status = DaisyBridge::transactCommand(statusCommand);
-	const String slotToken = "\"slot\":" + String(target.slot) + ",";
-	const int slotPosition = status.body.indexOf(slotToken);
-	const int enabledPosition = slotPosition >= 0 ? status.body.indexOf("\"enabled\":", slotPosition) : -1;
-	if (!status.complete || enabledPosition < 0) {
-		Serial.printf("Footswitch %u target is unavailable (lane %d, slot %d)\n",
-			button + 1, target.lane, target.slot);
+bool validTarget(uint8_t lane, uint8_t slot) {
+	return lane < LaneCount && slot < SlotCount;
+}
+
+uint32_t targetBit(uint8_t lane, uint8_t slot) {
+	return uint32_t{1} << (lane * SlotCount + slot);
+}
+
+void dispatch(uint8_t button) {
+	if (pendingLearn.active) {
+		const int8_t lane = pendingLearn.lane;
+		const int8_t slot = pendingLearn.slot;
+		pendingLearn = {false, -1, -1};
+		if (ButtonManager::addAssignment(button, lane, slot)) {
+			Serial.printf("Footswitch %u assigned to lane %d, slot %d\n", button + 1, lane, slot);
+			BridgeServer::notifyFootswitchAssigned(button, lane, slot);
+		}
 		return;
 	}
 
-	const bool currentlyEnabled = status.body.startsWith("true", enabledPosition + 10);
-	const String command = "bypass " + String(target.lane) + " " + String(target.slot)
-		+ " " + String(currentlyEnabled ? 0 : 1);
-	const DaisyBridge::Reply reply = DaisyBridge::transactCommand(command);
-	Serial.printf("Footswitch %u -> %s: %s\n", button + 1, command.c_str(),
-		reply.body.isEmpty() ? "no reply" : reply.body.c_str());
-	if (reply.complete && !reply.body.startsWith("ERR")) {
-		BridgeServer::notifySlotChanged(target.lane, target.slot, !currentlyEnabled);
+	const uint32_t targets = assignmentMasks[button];
+	for (uint8_t lane = 0; lane < LaneCount; ++lane) {
+		const uint32_t laneMask = (targets >> (lane * SlotCount)) & 0xffu;
+		if (laneMask == 0) continue;
+
+		const DaisyBridge::Reply status = DaisyBridge::transactCommand("status lane " + String(lane));
+		if (!status.complete || status.body.startsWith("ERR")) {
+			Serial.printf("Footswitch %u lane %u is unavailable\n", button + 1, lane);
+			continue;
+		}
+
+		for (uint8_t slot = 0; slot < SlotCount; ++slot) {
+			if ((laneMask & (uint32_t{1} << slot)) == 0) continue;
+			const String slotToken = "\"slot\":" + String(slot) + ",";
+			const int slotPosition = status.body.indexOf(slotToken);
+			const int enabledPosition = slotPosition >= 0
+				? status.body.indexOf("\"enabled\":", slotPosition) : -1;
+			if (enabledPosition < 0) {
+				Serial.printf("Footswitch %u target is unavailable (lane %u, slot %u)\n",
+					button + 1, lane, slot);
+				continue;
+			}
+
+			const bool currentlyEnabled = status.body.startsWith("true", enabledPosition + 10);
+			const String command = "bypass " + String(lane) + " " + String(slot)
+				+ " " + String(currentlyEnabled ? 0 : 1);
+			const DaisyBridge::Reply reply = DaisyBridge::transactCommand(command);
+			Serial.printf("Footswitch %u -> %s: %s\n", button + 1, command.c_str(),
+				reply.body.isEmpty() ? "no reply" : reply.body.c_str());
+			if (reply.complete && !reply.body.startsWith("ERR")) {
+				BridgeServer::notifySlotChanged(lane, slot, !currentlyEnabled);
+			}
+		}
 	}
 }
 
@@ -142,10 +194,14 @@ void begin() {
 }
 
 void update() {
+	const uint32_t now = millis();
+	if (pendingLearn.active && now - learnStartedAt >= LearnTimeoutMs) {
+		pendingLearn = {false, -1, -1};
+		BridgeServer::notifyFootswitchLearnCancelled();
+	}
 	if (!expanderAvailable) return;
 	pollButtons();
 
-	const uint32_t now = millis();
 	if (now - lastDiagnosticAt >= 500) {
 		lastDiagnosticAt = now;
 		Serial.printf("MCP23017 raw=0x%02X pressed=0x%X readErrors=%lu\n",
@@ -160,22 +216,45 @@ uint8_t pressedMask() { return static_cast<uint8_t>(~stableState) & 0x0f; }
 uint8_t rawPressedMask() { return static_cast<uint8_t>(~rawState) & 0x0f; }
 uint32_t readErrorCount() { return readErrors; }
 
-Assignment assignment(uint8_t button) {
-	return button < ButtonCount ? assignments[button] : Assignment{-1, -1};
+uint32_t assignmentMask(uint8_t button) {
+	return button < ButtonCount ? assignmentMasks[button] : 0;
 }
 
-bool setAssignment(uint8_t button, int8_t lane, int8_t slot) {
-	if (button >= ButtonCount) return false;
-	const bool unassigned = lane == -1 && slot == -1;
-	if (!unassigned && (lane < 0 || lane > 3 || slot < 0 || slot > 7)) return false;
+bool isAssigned(uint8_t button, uint8_t lane, uint8_t slot) {
+	return button < ButtonCount && validTarget(lane, slot)
+		&& (assignmentMasks[button] & targetBit(lane, slot)) != 0;
+}
 
-	assignments[button] = {lane, slot};
-	preferences.begin("footswitches", false);
-	const String laneKey = "b" + String(button) + "l";
-	const String slotKey = "b" + String(button) + "s";
-	preferences.putChar(laneKey.c_str(), lane);
-	preferences.putChar(slotKey.c_str(), slot);
-	preferences.end();
+bool addAssignment(uint8_t button, uint8_t lane, uint8_t slot) {
+	if (button >= ButtonCount || !validTarget(lane, slot)) return false;
+	const uint32_t bit = targetBit(lane, slot);
+	if ((assignmentMasks[button] & bit) != 0) return true;
+	assignmentMasks[button] |= bit;
+	saveAssignmentMask(button);
 	return true;
+}
+
+bool removeAssignment(uint8_t button, uint8_t lane, uint8_t slot) {
+	if (button >= ButtonCount || !validTarget(lane, slot)) return false;
+	const uint32_t bit = targetBit(lane, slot);
+	if ((assignmentMasks[button] & bit) == 0) return true;
+	assignmentMasks[button] &= ~bit;
+	saveAssignmentMask(button);
+	return true;
+}
+
+bool startLearning(int8_t lane, int8_t slot) {
+	if (!expanderAvailable || lane < 0 || lane > 3 || slot < 0 || slot > 7) return false;
+	pendingLearn = {true, lane, slot};
+	learnStartedAt = millis();
+	return true;
+}
+
+void cancelLearning() {
+	pendingLearn = {false, -1, -1};
+}
+
+LearnTarget learnTarget() {
+	return pendingLearn;
 }
 }

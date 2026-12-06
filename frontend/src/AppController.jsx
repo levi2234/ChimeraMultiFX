@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { GridSystem } from './components/GridSystem.jsx';
 import { EffectLibrarySheet, ParameterSheet, RouteSheet, SettingsSheet } from './components/Sheets.jsx';
 import { CommandManager } from './protocol/CommandManager.js';
+import {
+  cancelFootswitchLearn,
+  getFootswitches,
+  startFootswitchLearn,
+  unassignFootswitch,
+} from './protocol/SystemApi.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 
 const FALLBACK_INFO = {
@@ -65,6 +71,7 @@ export function AppController() {
   const [daisyOnline, setDaisyOnline] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [quickEdit, setQuickEdit] = useState(null);
+  const [footswitches, setFootswitches] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [uiPreferences, setUiPreferences] = useState(loadUiPreferences);
@@ -154,29 +161,73 @@ export function AppController() {
     setQuickEdit((current) => sameEffect(current, { lane, slot }) ? null : { lane, slot });
   }, [sameEffect]);
 
+  const cancelLearn = useCallback(async () => {
+    if (!footswitches?.learning?.active) return;
+    setFootswitches((current) => ({ ...current, learning: { active: false, lane: -1, slot: -1 } }));
+    try { await cancelFootswitchLearn(); }
+    catch (problem) { showError(problem); }
+  }, [footswitches, showError]);
+
+  const learnFootswitch = useCallback(async (lane, slot) => {
+    const isSameTarget = footswitches?.learning?.active
+      && footswitches.learning.lane === lane
+      && footswitches.learning.slot === slot;
+    if (isSameTarget) {
+      await cancelLearn();
+      return;
+    }
+    setFootswitches((current) => ({ ...current, learning: { active: true, lane, slot } }));
+    try { await startFootswitchLearn(lane, slot); }
+    catch (problem) {
+      setFootswitches((current) => ({ ...current, learning: { active: false, lane: -1, slot: -1 } }));
+      showError(problem);
+    }
+  }, [cancelLearn, footswitches, showError]);
+
+  const removeFootswitchAssignment = useCallback(async (button, lane, slot) => {
+    const previous = footswitches;
+    setFootswitches((current) => ({
+      ...current,
+      assignments: current?.assignments?.filter((assignment) => !(assignment.button === button
+        && assignment.lane === lane && assignment.slot === slot)) || [],
+    }));
+    try { await unassignFootswitch(button, lane, slot); }
+    catch (problem) {
+      setFootswitches(previous);
+      showError(problem);
+    }
+  }, [footswitches, showError]);
+
+  useEffect(() => {
+    getFootswitches().then(setFootswitches).catch(showError);
+  }, [showError]);
+
   useEffect(() => {
     if (!quickEdit) return;
     const dismissQuickEdit = (event) => {
       if (event.target.closest('.effect-node-wrap')) return;
       setQuickEdit(null);
+      cancelLearn();
     };
     document.addEventListener('pointerdown', dismissQuickEdit, true);
     return () => document.removeEventListener('pointerdown', dismissQuickEdit, true);
-  }, [quickEdit]);
+  }, [cancelLearn, quickEdit]);
 
   const bypassEffect = useCallback((lane, slot) => {
     if (info?.offline) return;
     const effect = lanes[lane]?.effects.find((candidate) => candidate.slot === slot);
     if (!effect) return;
     setQuickEdit(null);
+    if (footswitches?.learning?.lane === lane && footswitches?.learning?.slot === slot) cancelLearn();
     mutate(() => commands.bypass(lane, slot, !effect.enabled), { laneIndexes: [lane] });
-  }, [commands, info, lanes, mutate]);
+  }, [cancelLearn, commands, footswitches, info, lanes, mutate]);
 
   const removeEffect = useCallback((lane, slot) => {
     if (info?.offline) return;
     setQuickEdit(null);
+    if (footswitches?.learning?.lane === lane && footswitches?.learning?.slot === slot) cancelLearn();
     mutate(() => commands.remove(lane, slot), { laneIndexes: [lane], closeSheet: true });
-  }, [commands, info, mutate]);
+  }, [cancelLearn, commands, footswitches, info, mutate]);
 
   const initialize = useCallback(async ({ background = false } = {}) => {
     if (!background) setBusy(true);
@@ -220,17 +271,54 @@ export function AppController() {
   }, [info, refreshCpuUsage]);
 
   useEffect(() => commands.subscribe((bridgeEvent) => {
-    if (bridgeEvent.type !== 'slot_changed') return;
-    setLanes((current) => current.map((lane, laneIndex) => {
-      if (laneIndex !== bridgeEvent.lane) return lane;
-      return {
-        ...lane,
-        effects: lane.effects.map((effect) => effect.slot === bridgeEvent.slot
-          ? { ...effect, enabled: bridgeEvent.enabled }
-          : effect),
-      };
-    }));
-    setDaisyOnline(true);
+    if (bridgeEvent.type === 'slot_changed') {
+      setLanes((current) => current.map((lane, laneIndex) => {
+        if (laneIndex !== bridgeEvent.lane) return lane;
+        return {
+          ...lane,
+          effects: lane.effects.map((effect) => effect.slot === bridgeEvent.slot
+            ? { ...effect, enabled: bridgeEvent.enabled }
+            : effect),
+        };
+      }));
+      setDaisyOnline(true);
+      return;
+    }
+    if (bridgeEvent.type === 'footswitch_assigned') {
+      setFootswitches((current) => {
+        const assignment = {
+          button: bridgeEvent.button,
+          lane: bridgeEvent.lane,
+          slot: bridgeEvent.slot,
+        };
+        const exists = current?.assignments?.some((candidate) => candidate.button === assignment.button
+          && candidate.lane === assignment.lane && candidate.slot === assignment.slot);
+        return {
+          ...current,
+          learning: { active: false, lane: -1, slot: -1 },
+          assignments: exists ? current.assignments : [...(current?.assignments || []), assignment],
+        };
+      });
+      return;
+    }
+    if (bridgeEvent.type === 'footswitch_unassigned') {
+      setFootswitches((current) => ({
+        ...current,
+        assignments: current?.assignments?.filter((assignment) => !(assignment.button === bridgeEvent.button
+          && assignment.lane === bridgeEvent.lane && assignment.slot === bridgeEvent.slot)) || [],
+      }));
+      return;
+    }
+    if (bridgeEvent.type === 'footswitch_learn_started') {
+      setFootswitches((current) => ({
+        ...current,
+        learning: { active: true, lane: bridgeEvent.lane, slot: bridgeEvent.slot },
+      }));
+      return;
+    }
+    if (bridgeEvent.type === 'footswitch_learn_cancelled') {
+      setFootswitches((current) => ({ ...current, learning: { active: false, lane: -1, slot: -1 } }));
+    }
   }), [commands]);
 
   const openEffect = useCallback(async (lane, slot) => {
@@ -310,9 +398,12 @@ export function AppController() {
           onOpenEffect={openEffect}
           quickEdit={quickEdit}
           selection={sheet?.type === 'parameter' ? sheet : null}
+          footswitches={footswitches}
           onQuickEdit={toggleQuickEdit}
           onQuickBypass={bypassEffect}
           onQuickRemove={removeEffect}
+          onFootswitchLearn={learnFootswitch}
+          onFootswitchUnassign={removeFootswitchAssignment}
           onAdd={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'library', lane })}
           onRoute={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'route', lane })}
           onMove={moveEffect}
@@ -326,7 +417,6 @@ export function AppController() {
           sampleRate={info?.sample_rate}
           cpuUsage={cpuUsage}
           uiPreferences={uiPreferences}
-          lanes={lanes}
           onUiPreference={(name, value) => setUiPreferences((current) => {
             const next = { ...current, [name]: value };
             saveUiPreferences(next);
