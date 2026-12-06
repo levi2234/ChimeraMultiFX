@@ -22,8 +22,8 @@ void setup() {
 	if (!LittleFS.begin(true)) {
 		Serial.println("LittleFS mount failed");
 	}
+	StorageManager::begin();
 	ButtonManager::begin();
-	Serial.println("ESP32 SD initialization skipped while MCP23017 is active");
 	BridgeServer::setupRoutes(server, webSocket);
 	server.begin();
 	webSocket.begin();

@@ -10,6 +10,8 @@ constexpr uint8_t IodirA = 0x00;
 constexpr uint8_t GppuA = 0x0c;
 constexpr uint8_t GpioA = 0x12;
 constexpr uint32_t PollIntervalMs = 5;
+constexpr uint32_t ErrorPollIntervalMs = 250;
+constexpr uint32_t I2cTimeoutMs = 20;
 constexpr uint32_t DebounceMs = 30;
 constexpr uint32_t LearnTimeoutMs = 20000;
 constexpr uint8_t LaneCount = 4;
@@ -22,6 +24,7 @@ uint8_t expanderAddress = 0;
 volatile uint8_t stableState = 0x0f;
 volatile uint8_t rawState = 0x0f;
 volatile uint32_t readErrors = 0;
+bool lastReadFailed = false;
 uint8_t candidateState = 0x0f;
 uint32_t candidateSince[ButtonManager::ButtonCount] = {};
 uint32_t lastPollAt = 0;
@@ -131,14 +134,17 @@ void dispatch(uint8_t button) {
 
 void pollButtons() {
 	const uint32_t now = millis();
-	if (now - lastPollAt < PollIntervalMs) return;
+	const uint32_t pollInterval = lastReadFailed ? ErrorPollIntervalMs : PollIntervalMs;
+	if (now - lastPollAt < pollInterval) return;
 	lastPollAt = now;
 
 	uint8_t sampledState;
 	if (!readRegister(GpioA, sampledState)) {
+		lastReadFailed = true;
 		++readErrors;
 		return;
 	}
+	lastReadFailed = false;
 
 	sampledState &= 0x0f;
 	rawState = sampledState;
@@ -168,7 +174,8 @@ namespace ButtonManager {
 void begin() {
 	loadAssignments();
 	Wire.begin(SdaPin, SclPin);
-	Wire.setClock(10000);
+	Wire.setClock(100000);
+	Wire.setTimeOut(I2cTimeoutMs);
 
 	for (uint8_t candidate = 0x20; candidate <= 0x27; ++candidate) {
 		Wire.beginTransmission(candidate);
