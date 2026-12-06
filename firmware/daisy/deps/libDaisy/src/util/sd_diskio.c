@@ -159,43 +159,19 @@ DRESULT SD_read(BYTE lun, BYTE *buff, DWORD sector, UINT count)
     ReadStatus  = 0;
     SdErrorFlag = 0;
     uint32_t timeout;
-#if(ENABLE_SD_DMA_CACHE_MAINTENANCE == 1)
-    uint32_t alignedAddr;
-    alignedAddr = (uint32_t)buff & ~0x1F;
-    SCB_CleanDCache_by_Addr((uint32_t *)alignedAddr,
-                            count * BLOCKSIZE + ((uint32_t)buff - alignedAddr));
-#endif
-    if(BSP_SD_ReadBlocks_DMA((uint32_t *)buff, (uint32_t)(sector), count)
+    if(BSP_SD_ReadBlocks((uint32_t *)buff,
+                         (uint32_t)(sector),
+                         count,
+                         SD_TIMEOUT)
        == MSD_OK)
     {
-        /* Wait that the reading process is completed or a timeout occurs */
         timeout = HAL_GetTick();
-        while((ReadStatus == 0) && (SdErrorFlag == 0)
-              && ((HAL_GetTick() - timeout) < SD_TIMEOUT)) {}
-        /* incase of a timeout or transfer error return error */
-        if(ReadStatus == 0 || SdErrorFlag != 0)
+        while((HAL_GetTick() - timeout) < SD_TIMEOUT)
         {
-            res = RES_ERROR;
-        }
-        else
-        {
-            ReadStatus = 0;
-            timeout    = HAL_GetTick();
-
-            while((HAL_GetTick() - timeout) < SD_TIMEOUT)
+            if(BSP_SD_GetCardState() == SD_TRANSFER_OK)
             {
-                if(BSP_SD_GetCardState() == SD_TRANSFER_OK)
-                {
-                    res = RES_OK;
-#if(ENABLE_SD_DMA_CACHE_MAINTENANCE == 1)
-                    /* the SCB_InvalidateDCache_by_Addr() requires a 32-Byte aligned address,
-                     * adjust the address and the D-Cache size to invalidate accordingly. */
-                    SCB_InvalidateDCache_by_Addr(
-                        (uint32_t *)alignedAddr,
-                        count * BLOCKSIZE + ((uint32_t)buff - alignedAddr));
-#endif
-                    break;
-                }
+                res = RES_OK;
+                break;
             }
         }
     }
@@ -238,37 +214,24 @@ DRESULT SD_write(BYTE lun, const BYTE *buff, DWORD sector, UINT count)
     SCB_CleanDCache_by_Addr((uint32_t *)alignedAddr,
                             count * BLOCKSIZE + ((uint32_t)buff - alignedAddr));
 #endif
-    if(BSP_SD_WriteBlocks_DMA((uint32_t *)buff, (uint32_t)(sector), count)
+    if(BSP_SD_WriteBlocks((uint32_t *)buff,
+                          (uint32_t)(sector),
+                          count,
+                          SD_TIMEOUT)
        == MSD_OK)
     {
-        /* Wait that writing process is completed or a timeout occurs */
         timeout = HAL_GetTick();
-        while((WriteStatus == 0) && (SdErrorFlag == 0)
-              && ((HAL_GetTick() - timeout) < SD_TIMEOUT)) {}
-        if(SdErrorFlag != 0)
+        while((HAL_GetTick() - timeout) < SD_TIMEOUT)
         {
-            CaptureWriteDiagnostics(3);
-        }
-        else if(WriteStatus == 0)
-        {
-            CaptureWriteDiagnostics(2);
-        }
-        else
-        {
-            timeout = HAL_GetTick();
-
-            while((HAL_GetTick() - timeout) < SD_TIMEOUT)
+            if(BSP_SD_GetCardState() == SD_TRANSFER_OK)
             {
-                if(BSP_SD_GetCardState() == SD_TRANSFER_OK)
-                {
-                    res = RES_OK;
-                    CaptureWriteDiagnostics(5);
-                    break;
-                }
+                res = RES_OK;
+                CaptureWriteDiagnostics(6);
+                break;
             }
-            if(res != RES_OK)
-                CaptureWriteDiagnostics(4);
         }
+        if(res != RES_OK)
+            CaptureWriteDiagnostics(4);
     }
     else
     {

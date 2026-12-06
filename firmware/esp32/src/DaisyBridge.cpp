@@ -57,12 +57,16 @@ void recoverDaisyUart() {
 }
 
 bool commandUsesLargeResponseWindow(const String& command) {
-	return command.startsWith("status") || command == "info" || command.startsWith("effect ");
+	return command.startsWith("status")
+		|| command == "info"
+		|| command == "storage"
+		|| command.startsWith("effect ");
 }
 
 bool commandCanRetry(const String& command) {
 	return command.startsWith("status")
 		|| command == "info"
+		|| command == "storage"
 		|| command.startsWith("effect ")
 		|| command == "cpu_usage"
 		|| command == "ping"

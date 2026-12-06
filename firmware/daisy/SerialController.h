@@ -127,6 +127,17 @@ public:
         transport_.StartUartDmaReceive(buffer, size, callback, context);
     }
 
+    using StorageRefreshCallback = void (*)();
+    using StorageFormatCallback = void (*)();
+
+    void SetStorageRefreshCallback(StorageRefreshCallback callback) {
+        storage_refresh_callback_ = callback;
+    }
+
+    void SetStorageFormatCallback(StorageFormatCallback callback) {
+        storage_format_callback_ = callback;
+    }
+
     void SetStorageStatus(bool mounted,
                           bool readable,
                           bool writable,
@@ -212,6 +223,8 @@ private:
     uint64_t storage_used_bytes_ = 0;
     const char* storage_filesystem_ = "unknown";
     const char* storage_last_error_ = "not_initialized";
+    StorageRefreshCallback storage_refresh_callback_ = nullptr;
+    StorageFormatCallback storage_format_callback_ = nullptr;
     SerialTransport transport_;
 
     // ─── Command Dispatch ────────────────────────────────────────────────────
@@ -284,7 +297,7 @@ private:
         else if (strcmp(tokens[0], "getpin") == 0)  CmdGetPin(tokens, n);
         else if (strcmp(tokens[0], "cpu_usage") == 0)  CmdCpuUsage();
         else if (strcmp(tokens[0], "tempo") == 0) CmdTempo(tokens, n);
-        else if (strcmp(tokens[0], "storage") == 0) CmdStorage();
+        else if (strcmp(tokens[0], "storage") == 0) CmdStorage(tokens, n);
         else if (strcmp(tokens[0], "reset") == 0)  CmdReset();
         else Reply("ERR unknown command\n");
     }
@@ -674,7 +687,23 @@ private:
         SendBuffer(json_buf_, pos);
     }
 
-    void CmdStorage() {
+    void CmdStorage(char** t, int n) {
+        if (n > 1) {
+            if (n != 3 || strcmp(t[1], "format") != 0
+                || strcmp(t[2], "CONFIRM") != 0) {
+                Reply("ERR usage: storage [format CONFIRM]\n");
+                return;
+            }
+            if (storage_format_callback_ == nullptr) {
+                Reply("ERR storage format unavailable\n");
+                return;
+            }
+            storage_format_callback_();
+        } else if ((!storage_mounted_ || !storage_readable_ || !storage_writable_)
+                   && storage_refresh_callback_ != nullptr) {
+            storage_refresh_callback_();
+        }
+
         int pos = 0;
         Append(json_buf_, JSON_BUF_LEN, pos,
                "{\"mounted\":%s,\"readable\":%s,\"writable\":%s,"

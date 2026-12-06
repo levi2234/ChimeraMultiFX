@@ -22,6 +22,27 @@ static SerialController serial; // UART command interface that allows dynamic co
 static UartHandler esp_uart;
 static uint8_t esp_uart_rx_dma_buffer[SerialController::UART_RX_DMA_BUFFER_LEN];
 
+void ApplyStorageStatus() {
+    const DaisyStorage::Status& storage = DaisyStorage::GetStatus();
+    serial.SetStorageStatus(storage.mounted,
+                            storage.readable,
+                            storage.writable,
+                            storage.total_bytes,
+                            storage.used_bytes,
+                            storage.filesystem,
+                            storage.last_error);
+}
+
+void RefreshStorageStatus() {
+    DaisyStorage::Refresh();
+    ApplyStorageStatus();
+}
+
+void FormatStorage() {
+    DaisyStorage::Format();
+    ApplyStorageStatus();
+}
+
 void EspUartRxCallback(uint8_t* data,
                        size_t size,
                        void* context,
@@ -79,14 +100,9 @@ int main(void) {
     esp_uart.Init(esp_uart_config);
 
     serial.Init(&router, &tempo, sr, &hw.usb_handle, &esp_uart);
-    const DaisyStorage::Status& storage = DaisyStorage::GetStatus();
-    serial.SetStorageStatus(storage.mounted,
-                            storage.readable,
-                            storage.writable,
-                            storage.total_bytes,
-                            storage.used_bytes,
-                            storage.filesystem,
-                            storage.last_error);
+    ApplyStorageStatus();
+    serial.SetStorageRefreshCallback(RefreshStorageStatus);
+    serial.SetStorageFormatCallback(FormatStorage);
     serial.StartUartDmaReceive(esp_uart_rx_dma_buffer,
                                sizeof(esp_uart_rx_dma_buffer),
                                EspUartRxCallback,

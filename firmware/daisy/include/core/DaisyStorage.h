@@ -23,6 +23,11 @@ static daisy::SdmmcHandler sdmmc;
 static daisy::FatFSInterface fatfs;
 static Status current_status;
 static char write_probe_error[96] = "write_probe_failed";
+static constexpr unsigned MountAttempts = 3;
+static constexpr uint32_t RetryDelayMs = 150;
+static bool interfaces_initialized = false;
+static FIL probe_file DMA_BUFFER_MEM_SECTION __attribute__((aligned(32)));
+static BYTE format_work[4096] DMA_BUFFER_MEM_SECTION __attribute__((aligned(32)));
 
 inline bool ProbeRead(const char* volume_path) {
     DIR directory;
@@ -44,8 +49,7 @@ inline bool ProbeWrite(const char* volume_path) {
     std::snprintf(path, sizeof(path), "%schimera.tmp", volume_path);
     f_unlink(path);
 
-    static FIL file DMA_BUFFER_MEM_SECTION;
-    const FRESULT open_result = f_open(&file, path, FA_CREATE_ALWAYS | FA_WRITE);
+    const FRESULT open_result = f_open(&probe_file, path, FA_CREATE_ALWAYS | FA_WRITE);
     if (open_result != FR_OK) {
         std::snprintf(write_probe_error, sizeof(write_probe_error), "write_open_failed_%d", open_result);
         return false;
@@ -53,8 +57,8 @@ inline bool ProbeWrite(const char* volume_path) {
 
     static const char probe[] = "ok";
     UINT written = 0;
-    const FRESULT write_result = f_write(&file, probe, sizeof(probe) - 1, &written);
-    const FRESULT close_result = f_close(&file);
+    const FRESULT write_result = f_write(&probe_file, probe, sizeof(probe) - 1, &written);
+    const FRESULT close_result = f_close(&probe_file);
     if (write_result != FR_OK) {
         std::snprintf(write_probe_error, sizeof(write_probe_error), "write_failed_%d", write_result);
         f_unlink(path);
@@ -82,7 +86,7 @@ inline bool ProbeWrite(const char* volume_path) {
         return false;
     }
 
-    const FRESULT read_open_result = f_open(&file, path, FA_READ);
+    const FRESULT read_open_result = f_open(&probe_file, path, FA_READ);
     if (read_open_result != FR_OK) {
         std::snprintf(write_probe_error, sizeof(write_probe_error), "readback_open_failed_%d", read_open_result);
         f_unlink(path);
@@ -90,8 +94,8 @@ inline bool ProbeWrite(const char* volume_path) {
     }
     char readback[2] = {};
     UINT bytes_read = 0;
-    const FRESULT read_result = f_read(&file, readback, sizeof(readback), &bytes_read);
-    const FRESULT read_close_result = f_close(&file);
+    const FRESULT read_result = f_read(&probe_file, readback, sizeof(readback), &bytes_read);
+    const FRESULT read_close_result = f_close(&probe_file);
     const FRESULT unlink_result = f_unlink(path);
     if (read_result != FR_OK || bytes_read != sizeof(readback)
         || readback[0] != 'o' || readback[1] != 'k') {
@@ -109,29 +113,38 @@ inline bool ProbeWrite(const char* volume_path) {
     return true;
 }
 
-inline void Init() {
+inline void Refresh() {
     current_status = Status{};
 
-    daisy::SdmmcHandler::Config sd_config;
-    sd_config.Defaults();
-    sd_config.speed = daisy::SdmmcHandler::Speed::STANDARD;
-    sd_config.width = daisy::SdmmcHandler::BusWidth::BITS_4;
-    sd_config.clock_powersave = false;
-    if (sdmmc.Init(sd_config) != daisy::SdmmcHandler::Result::OK) {
-        current_status.last_error = "sdmmc_init_failed";
-        return;
-    }
+    if (!interfaces_initialized) {
+        daisy::SdmmcHandler::Config sd_config;
+        sd_config.Defaults();
+        sd_config.speed = daisy::SdmmcHandler::Speed::MEDIUM_SLOW;
+        sd_config.width = daisy::SdmmcHandler::BusWidth::BITS_1;
+        sd_config.clock_powersave = false;
+        if (sdmmc.Init(sd_config) != daisy::SdmmcHandler::Result::OK) {
+            current_status.last_error = "sdmmc_init_failed";
+            return;
+        }
 
-    daisy::FatFSInterface::Config fs_config;
-    fs_config.media = daisy::FatFSInterface::Config::MEDIA_SD;
-    if (fatfs.Init(fs_config) != daisy::FatFSInterface::Result::OK) {
-        current_status.last_error = "fatfs_init_failed";
-        return;
+        daisy::FatFSInterface::Config fs_config;
+        fs_config.media = daisy::FatFSInterface::Config::MEDIA_SD;
+        if (fatfs.Init(fs_config) != daisy::FatFSInterface::Result::OK) {
+            current_status.last_error = "fatfs_init_failed";
+            return;
+        }
+        interfaces_initialized = true;
     }
 
     FATFS& filesystem = fatfs.GetSDFileSystem();
     const char* volume_path = fatfs.GetSDPath();
-    const FRESULT mount_result = f_mount(&filesystem, volume_path, 1);
+    FRESULT mount_result = FR_NOT_READY;
+    for (unsigned attempt = 0; attempt < MountAttempts; ++attempt) {
+        f_mount(nullptr, volume_path, 0);
+        mount_result = f_mount(&filesystem, volume_path, 1);
+        if (mount_result == FR_OK) break;
+        daisy::System::Delay(RetryDelayMs);
+    }
     if (mount_result != FR_OK) {
         current_status.last_error = mount_result == FR_NO_FILESYSTEM
             ? "unsupported_or_missing_filesystem"
@@ -161,6 +174,53 @@ inline void Init() {
     current_status.used_bytes = total_bytes >= free_bytes ? total_bytes - free_bytes : 0;
     current_status.filesystem = mounted_filesystem->fs_type == FS_EXFAT ? "exfat" : "fat";
     current_status.last_error = current_status.writable ? "" : write_probe_error;
+}
+
+inline void Format() {
+    current_status = Status{};
+    if (!interfaces_initialized) {
+        Refresh();
+    }
+    if (!interfaces_initialized) {
+        return;
+    }
+
+    const char* volume_path = fatfs.GetSDPath();
+    f_mount(nullptr, volume_path, 0);
+    FRESULT format_result = f_mkfs(volume_path,
+                                   FM_FAT32,
+                                   0,
+                                   format_work,
+                                   sizeof(format_work));
+    if (format_result == FR_MKFS_ABORTED) {
+        format_result = f_mkfs(volume_path,
+                               FM_EXFAT,
+                               0,
+                               format_work,
+                               sizeof(format_work));
+    }
+    if (format_result != FR_OK) {
+        SD_WriteDiagnostics diagnostics = {};
+        SD_GetLastWriteDiagnostics(&diagnostics);
+        std::snprintf(write_probe_error,
+                      sizeof(write_probe_error),
+                      "format_%d_s%lu_e%08lx_h%lu_c%lu_tx%lu_er%lu",
+                      format_result,
+                      diagnostics.stage,
+                      diagnostics.hal_error,
+                      diagnostics.hal_state,
+                      diagnostics.card_state,
+                      diagnostics.completion_callback,
+                      diagnostics.error_callback);
+        current_status.last_error = write_probe_error;
+        return;
+    }
+    Refresh();
+}
+
+inline void Init() {
+    daisy::System::Delay(RetryDelayMs);
+    Refresh();
 }
 
 inline const Status& GetStatus() {
