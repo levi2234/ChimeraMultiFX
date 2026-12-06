@@ -1,20 +1,32 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
+const ZERO_BASED_LOG_CURVE = 4;
+
 function normalize(value, info) {
   const min = Number(info.min);
   const max = Number(info.max);
   if (info.scale === 'log' && min > 0 && value > 0) return Math.log(value / min) / Math.log(max / min);
-  return (value - min) / (max - min);
+  const linear = (value - min) / (max - min);
+  if (info.scale === 'log') {
+    return Math.log1p(linear * Math.expm1(ZERO_BASED_LOG_CURVE)) / ZERO_BASED_LOG_CURVE;
+  }
+  return linear;
 }
 
 function denormalize(position, info) {
   const min = Number(info.min);
   const max = Number(info.max);
-  let value = info.scale === 'log' && min > 0
-    ? min * Math.pow(max / min, position)
-    : min + (max - min) * position;
+  let value;
+  if (info.scale === 'log' && min > 0) {
+    value = min * Math.pow(max / min, position);
+  } else if (info.scale === 'log') {
+    const curved = Math.expm1(position * ZERO_BASED_LOG_CURVE) / Math.expm1(ZERO_BASED_LOG_CURVE);
+    value = min + (max - min) * curved;
+  } else {
+    value = min + (max - min) * position;
+  }
   const step = Number(info.step) || 0;
-  if (step) value = Math.round(value / step) * step;
+  if (step) value = min + Math.round((value - min) / step) * step;
   return Math.min(max, Math.max(min, value));
 }
 

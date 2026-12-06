@@ -21,7 +21,6 @@ public:
 		smooth_coeff_ = OnePoleCoeff(38.0f, sample_rate_);
 		UpdateTargets();
 		drive_gain_z_ = drive_gain_;
-		trim_z_ = trim_;
 		output_trim_z_ = output_trim_;
 		mid_gain_z_ = mid_gain_;
 		tone_coeff_z_ = tone_coeff_;
@@ -32,7 +31,6 @@ public:
 
 	float Process(float in) override {
 		Smooth(drive_gain_z_, drive_gain_);
-		Smooth(trim_z_, trim_);
 		Smooth(output_trim_z_, output_trim_);
 		Smooth(mid_gain_z_, mid_gain_);
 		Smooth(tone_coeff_z_, tone_coeff_);
@@ -46,10 +44,7 @@ public:
 		mid_lp_ += mid_coeff_ * (low_cut - mid_lp_);
 		float mid_hump = low_cut + (mid_lp_ * mid_gain_z_);
 
-		float halfway = 0.5f * (prev_pre_ + mid_hump);
-		prev_pre_ = mid_hump;
-		Shape(halfway);
-		float clipped = Shape(mid_hump);
+		float clipped = OversampledClip(mid_hump * drive_gain_z_);
 
 		tone_lp_ += tone_coeff_z_ * (clipped - tone_lp_);
 		float bright = clipped - tone_lp_;
@@ -104,21 +99,21 @@ private:
 
 	void UpdateTargets() {
 		float drive_curve = drive_ * drive_;
-		drive_gain_ = 1.8f + drive_curve * 14.0f;
-		trim_ = 0.9f / (1.0f + drive_curve * 2.2f);
-		output_trim_ = 0.62f / (1.0f + drive_ * 1.2f);
-		mid_gain_ = 0.52f + drive_ * 0.85f;
+		drive_gain_ = 5.0f + drive_curve * 75.0f;
+		output_trim_ = 0.34f / sqrtf(drive_gain_);
+		mid_gain_ = 0.60f + drive_ * 0.90f;
 		tone_coeff_ = OnePoleCoeff(720.0f + tone_ * 4300.0f, sample_rate_);
 		output_coeff_ = OnePoleCoeff(4400.0f + tone_ * 4700.0f, sample_rate_);
 	}
 
-	float Shape(float sample) {
-		float driven = sample * drive_gain_z_;
-		float positive = tanhf(driven * 0.82f);
-		float negative = tanhf(driven * 1.12f) * 0.88f;
-		float shaped = driven >= 0.0f ? positive : negative;
-		aa_lp_ += OnePoleCoeff(9000.0f, sample_rate_ * 2.0f) * (shaped * trim_z_ - aa_lp_);
-		return aa_lp_;
+	float OversampledClip(float sample) {
+		float halfway = 0.5f * (prev_pre_ + sample);
+		prev_pre_ = sample;
+		float aa_coeff = OnePoleCoeff(12000.0f, sample_rate_ * 2.0f);
+		aa_lp_ += aa_coeff * (tanhf(halfway) - aa_lp_);
+		float midpoint = aa_lp_;
+		aa_lp_ += aa_coeff * (tanhf(sample) - aa_lp_);
+		return 0.5f * (midpoint + aa_lp_);
 	}
 
 	float sample_rate_ = 48000.0f;
@@ -126,7 +121,7 @@ private:
 	float input_lp_ = 0.0f, bass_lp_ = 0.0f, mid_lp_ = 0.0f, aa_lp_ = 0.0f;
 	float tone_lp_ = 0.0f, output_lp_ = 0.0f, prev_pre_ = 0.0f, dc_x1_ = 0.0f, dc_y1_ = 0.0f;
 	float input_lp_coeff_ = 0.1f, bass_coeff_ = 0.1f, mid_coeff_ = 0.1f, smooth_coeff_ = 0.01f;
-	float drive_gain_ = 6.0f, trim_ = 0.6f, output_trim_ = 0.4f, mid_gain_ = 0.8f, tone_coeff_ = 0.1f, output_coeff_ = 0.1f;
-	float drive_gain_z_ = 6.0f, trim_z_ = 0.6f, output_trim_z_ = 0.4f, mid_gain_z_ = 0.8f, tone_coeff_z_ = 0.1f, output_coeff_z_ = 0.1f;
+	float drive_gain_ = 6.0f, output_trim_ = 0.4f, mid_gain_ = 0.8f, tone_coeff_ = 0.1f, output_coeff_ = 0.1f;
+	float drive_gain_z_ = 6.0f, output_trim_z_ = 0.4f, mid_gain_z_ = 0.8f, tone_coeff_z_ = 0.1f, output_coeff_z_ = 0.1f;
 	float level_z_ = 0.86f, mix_z_ = 1.0f;
 };

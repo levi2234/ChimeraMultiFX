@@ -34,14 +34,10 @@ public:
 		bass_lp_ += bass_coeff_ * (input_lp_ - bass_lp_);
 		float high_band = input_lp_ - bass_lp_;
 		float mode = peak_z_;
-		float bass_amount = 0.78f - 0.16f * mode;
-		float gain = (1.25f + 31.0f * drive_z_ * drive_z_) * (1.0f + 0.32f * mode);
+		float bass_amount = 0.78f - 0.22f * mode;
+		float gain = (4.5f + 125.0f * drive_z_ * drive_z_) * (1.0f + 0.25f * mode);
 		float pre = (high_band + bass_lp_ * bass_amount) * gain;
-
-		float midpoint = 0.5f * (previous_pre_ + pre);
-		previous_pre_ = pre;
-		float clipped_mid = Shape(midpoint);
-		float clipped = 0.5f * (clipped_mid + Shape(pre));
+		float clipped = OversampledClip(pre, mode);
 
 		float presence_coeff = Coeff(1150.0f + 950.0f * tone_z_, sample_rate_);
 		presence_lp_ += presence_coeff * (clipped - presence_lp_);
@@ -50,7 +46,7 @@ public:
 		float tone_cut = 1750.0f * powf(7.2f, tone_z_);
 		tone_lp_ += Coeff(tone_cut, sample_rate_) * (mode_voiced - tone_lp_);
 
-		float compensation = 1.56f / (1.0f + 7.5f * drive_z_);
+		float compensation = 1.15f / powf(gain, 0.72f);
 		float output_gain = (0.05f + 2.45f * volume_z_ * volume_z_) * compensation;
 		float wet = tone_lp_ * output_gain;
 		float dc_blocked = wet - dc_x1_ + 0.995f * dc_y1_;
@@ -81,7 +77,7 @@ public:
 	int GetParamCount() const override { return 4; }
 	bool GetParamInfo(int index, EffectParamInfo& info) const override {
 		switch (index) {
-			case 0: info = {"drive", "OCD Drive", "", "float", "log", 0.0f, 1.0f, 0.38f, 0.01f}; return true;
+			case 0: info = {"drive", "OCD Drive", "", "float", "linear", 0.0f, 1.0f, 0.38f, 0.01f}; return true;
 			case 1: info = {"tone", "OCD Tone", "", "float", "linear", 0.0f, 1.0f, 0.52f, 0.01f}; return true;
 			case 2: info = {"volume", "OCD Volume", "", "float", "log", 0.0f, 1.0f, 0.50f, 0.01f}; return true;
 			case 3: info = {"peak_mode", "OCD Peak Mode", "", "switch", "linear", 0.0f, 1.0f, 0.0f, 1.0f, "LP,HP"}; return true;
@@ -96,13 +92,20 @@ private:
 	void Smooth(float& current, float target) { current += smooth_coeff_ * (target - current); }
 	float FlushTiny(float value) const { return fabsf(value) < 1.0e-18f ? 0.0f : value; }
 
-	float Shape(float sample) {
-		float positive = tanhf(sample * 0.72f);
-		float negative = tanhf(sample * 0.88f) * 0.94f;
-		float mosfet = sample >= 0.0f ? positive : negative;
-		float open_clip = mosfet + 0.055f * tanhf(sample * 0.22f);
-		aa_lp_ += Coeff(10500.0f, sample_rate_ * 2.0f) * (open_clip - aa_lp_);
-		return aa_lp_;
+	float MosfetClip(float sample, float mode) const {
+		float knee = sample >= 0.0f ? 0.92f + 0.23f * mode : 0.68f + 0.14f * mode;
+		float normalized = sample / knee;
+		return sample / powf(1.0f + powf(fabsf(normalized), 4.0f), 0.25f);
+	}
+
+	float OversampledClip(float sample, float mode) {
+		float halfway = 0.5f * (previous_pre_ + sample);
+		previous_pre_ = sample;
+		float aa_coeff = Coeff(13500.0f, sample_rate_ * 2.0f);
+		aa_lp_ += aa_coeff * (MosfetClip(halfway, mode) - aa_lp_);
+		float midpoint = aa_lp_;
+		aa_lp_ += aa_coeff * (MosfetClip(sample, mode) - aa_lp_);
+		return 0.5f * (midpoint + aa_lp_);
 	}
 
 	float sample_rate_ = 48000.0f;

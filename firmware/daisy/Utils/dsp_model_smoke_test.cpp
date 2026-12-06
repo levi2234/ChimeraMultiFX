@@ -73,10 +73,12 @@ void CheckDrive(EffectType& effect, const char* gain_name) {
 struct DriveMetrics {
 	float rms_gain;
 	float thd_and_noise;
+	float second_harmonic;
+	float third_harmonic;
 };
 
 template <typename EffectType>
-DriveMetrics MeasureDrive(const char* gain_name, float gain_value) {
+DriveMetrics MeasureDrive(const char* gain_name, float gain_value, float input_amplitude) {
 	EffectType effect;
 	effect.Init(SAMPLE_RATE);
 	effect.SetParam(gain_name, gain_value);
@@ -86,8 +88,12 @@ DriveMetrics MeasureDrive(const char* gain_name, float gain_value) {
 	double energy = 0.0;
 	double cosine = 0.0;
 	double sine = 0.0;
+	double cosine2 = 0.0;
+	double sine2 = 0.0;
+	double cosine3 = 0.0;
+	double sine3 = 0.0;
 	for (int sample = 0; sample < warmup_samples + measured_samples; sample++) {
-		float input = 0.1f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		float input = input_amplitude * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
 		float output = effect.Process(input);
 		assert(std::isfinite(output));
 		if (sample < warmup_samples) continue;
@@ -95,19 +101,96 @@ DriveMetrics MeasureDrive(const char* gain_name, float gain_value) {
 		energy += output * output;
 		cosine += output * cosf(2.0f * PI * frequency * measured / SAMPLE_RATE);
 		sine += output * sinf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+		cosine2 += output * cosf(4.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine2 += output * sinf(4.0f * PI * frequency * measured / SAMPLE_RATE);
+		cosine3 += output * cosf(6.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine3 += output * sinf(6.0f * PI * frequency * measured / SAMPLE_RATE);
 	}
 	float rms = sqrtf(static_cast<float>(energy / measured_samples));
 	float fundamental = sqrtf(2.0f) * sqrtf(static_cast<float>(cosine * cosine + sine * sine)) / measured_samples;
 	float residual = sqrtf(fmaxf(0.0f, rms * rms - fundamental * fundamental));
-	return {rms / (0.1f / sqrtf(2.0f)), residual / fundamental};
+	float harmonic2 = sqrtf(2.0f) * sqrtf(static_cast<float>(cosine2 * cosine2 + sine2 * sine2)) / measured_samples;
+	float harmonic3 = sqrtf(2.0f) * sqrtf(static_cast<float>(cosine3 * cosine3 + sine3 * sine3)) / measured_samples;
+	return {rms / (input_amplitude / sqrtf(2.0f)), residual / fundamental,
+		harmonic2 / fundamental, harmonic3 / fundamental};
 }
 
 template <typename EffectType>
-void CheckDriveCharacter(const char* gain_name) {
-	DriveMetrics low = MeasureDrive<EffectType>(gain_name, 0.0f);
-	DriveMetrics high = MeasureDrive<EffectType>(gain_name, 1.0f);
-	assert(high.thd_and_noise > low.thd_and_noise + 0.05f);
-	assert(high.rms_gain > 0.35f && high.rms_gain < 2.0f);
+float MeasureTwoToneResidual(const char* gain_name, float gain_value) {
+	EffectType effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam(gain_name, gain_value);
+	constexpr int warmup_samples = 4096;
+	constexpr int measured_samples = 16384;
+	constexpr float frequency1 = 375.0f;
+	constexpr float frequency2 = 562.5f;
+	double energy = 0.0;
+	double projections[4] = {};
+	for (int sample = 0; sample < warmup_samples + measured_samples; sample++) {
+		float phase1 = 2.0f * PI * frequency1 * sample / SAMPLE_RATE;
+		float phase2 = 2.0f * PI * frequency2 * sample / SAMPLE_RATE;
+		float output = effect.Process(0.014f * (sinf(phase1) + sinf(phase2)));
+		assert(std::isfinite(output));
+		if (sample < warmup_samples) continue;
+		int measured = sample - warmup_samples;
+		energy += output * output;
+		projections[0] += output * cosf(2.0f * PI * frequency1 * measured / SAMPLE_RATE);
+		projections[1] += output * sinf(2.0f * PI * frequency1 * measured / SAMPLE_RATE);
+		projections[2] += output * cosf(2.0f * PI * frequency2 * measured / SAMPLE_RATE);
+		projections[3] += output * sinf(2.0f * PI * frequency2 * measured / SAMPLE_RATE);
+	}
+	float rms = sqrtf(static_cast<float>(energy / measured_samples));
+	float fundamental1 = sqrtf(2.0f) * hypotf(static_cast<float>(projections[0]), static_cast<float>(projections[1])) / measured_samples;
+	float fundamental2 = sqrtf(2.0f) * hypotf(static_cast<float>(projections[2]), static_cast<float>(projections[3])) / measured_samples;
+	float residual = sqrtf(fmaxf(0.0f, rms * rms - fundamental1 * fundamental1 - fundamental2 * fundamental2));
+	return residual / sqrtf(fundamental1 * fundamental1 + fundamental2 * fundamental2);
+}
+
+template <typename EffectType>
+void CheckPluckDecay(const char* gain_name) {
+	EffectType effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam(gain_name, 1.0f);
+	double block_energy[4] = {};
+	constexpr int block_samples = 12000;
+	for (int sample = 0; sample < block_samples * 4; sample++) {
+		float envelope = expf(-static_cast<float>(sample) / (SAMPLE_RATE * 0.35f));
+		float input = 0.03f * envelope * sinf(2.0f * PI * 220.0f * sample / SAMPLE_RATE);
+		float output = effect.Process(input);
+		assert(std::isfinite(output));
+		block_energy[sample / block_samples] += output * output;
+	}
+	assert(block_energy[0] > block_energy[1]);
+	assert(block_energy[1] > block_energy[2]);
+	assert(block_energy[2] > block_energy[3]);
+}
+
+template <typename EffectType>
+void CheckDriveCharacter(const char* effect_name, const char* gain_name, bool asymmetric) {
+	constexpr float levels[] = {0.005f, 0.01f, 0.02f, 0.05f, 0.10f, 0.20f};
+	for (float level : levels) {
+		DriveMetrics low = MeasureDrive<EffectType>(gain_name, 0.0f, level);
+		DriveMetrics high = MeasureDrive<EffectType>(gain_name, 1.0f, level);
+		std::printf("%-14s input %.3f low %.2fx %.1f%% high %.2fx %.1f%% H2 %.1f%% H3 %.1f%%\n", effect_name, level,
+			low.rms_gain, low.thd_and_noise * 100.0f, high.rms_gain, high.thd_and_noise * 100.0f,
+			high.second_harmonic * 100.0f, high.third_harmonic * 100.0f);
+		if (level == 0.005f) {
+			assert(high.thd_and_noise > low.thd_and_noise + 0.03f);
+			assert(high.rms_gain > 0.5f && high.rms_gain < 7.0f);
+		}
+		if (level == 0.02f) {
+			assert(low.thd_and_noise < 0.02f);
+			assert(high.thd_and_noise > low.thd_and_noise + 0.18f);
+			assert(high.rms_gain > 0.5f && high.rms_gain < 3.0f);
+			if (asymmetric) assert(high.second_harmonic > 0.02f);
+			else assert(high.second_harmonic < 0.005f && high.third_harmonic > 0.10f);
+		}
+		if (level == 0.10f) assert(high.rms_gain > 0.15f && high.rms_gain < 2.0f);
+	}
+	float low_two_tone = MeasureTwoToneResidual<EffectType>(gain_name, 0.0f);
+	float high_two_tone = MeasureTwoToneResidual<EffectType>(gain_name, 1.0f);
+	assert(high_two_tone > low_two_tone + 0.08f);
+	CheckPluckDecay<EffectType>(gain_name);
 }
 
 void CheckOctaver() {
@@ -146,10 +229,10 @@ int main() {
 	CheckDrive(klon, "gain");
 	CheckDrive(big_muff, "sustain");
 	CheckDrive(ocd, "drive");
-	CheckDriveCharacter<TubeScreamer>("drive");
-	CheckDriveCharacter<KlonCentaur>("gain");
-	CheckDriveCharacter<BigMuffPi>("sustain");
-	CheckDriveCharacter<FulltoneOCD>("drive");
+	CheckDriveCharacter<TubeScreamer>("TubeScreamer", "drive", false);
+	CheckDriveCharacter<KlonCentaur>("KlonCentaur", "gain", true);
+	CheckDriveCharacter<BigMuffPi>("BigMuffPi", "sustain", false);
+	CheckDriveCharacter<FulltoneOCD>("FulltoneOCD", "drive", true);
 	CheckOctaver();
 	std::puts("DSP model smoke tests passed");
 	return 0;
