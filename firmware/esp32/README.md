@@ -7,6 +7,7 @@ This firmware runs on the ESP32 and provides the pedal's control surface, Wi-Fi 
 - Connects to Wi-Fi and exposes a small HTTP/WebSocket API
 - Bridges serial commands to the Daisy Seed over UART
 - Reads four active-low footswitches on MCP23017 GPA0-GPA3 over I2C
+- Saves and loads complete presets from the ESP32 SD card
 - Serves the frontend from LittleFS so the UI can run without Node.js on the device
 
 ## Setup
@@ -20,6 +21,12 @@ This firmware runs on the ESP32 and provides the pedal's control surface, Wi-Fi 
 Connect the MCP23017 SDA and SCL lines to ESP32 GPIO21 and GPIO22. Connect four normally-open momentary switches from GPA0-GPA3 to ground. The firmware enables the MCP23017 pull-ups, discovers addresses `0x20` through `0x27`, and debounces each switch.
 
 By default, switches 1-4 toggle slots 1-4 in lane 1. Long-press an effect and select its `F+`/`F#` action to open the assignment panel. Select `+ Assign`, then press a physical footswitch within 20 seconds. Learning adds the effect to that switch, so one switch can independently invert several effects. Select an `F# ×` chip to remove only that switch/effect mapping. The assignment press is consumed and mappings are stored in ESP32 NVS across restarts.
+
+## SD presets
+
+Connect the SD card over SPI using CS GPIO5, SCK GPIO18, MISO GPIO19, and MOSI GPIO23. The optional SD subsystem never blocks normal startup. When writable storage is available, the firmware creates `/presets` automatically.
+
+Select the bank/slot mark in the top-left of the UI to browse banks 1-99 and slots A-D. A preset stores its ID and name, BPM, all four lane routes and levels, the ordered effects with parameters and bypass states, and footswitch assignments. Theme choices, open panels, diagnostics, CPU readings, and other transient browser state are not stored. Existing slots require overwrite confirmation. Interrupted overwrites retain a recoverable backup which is restored on the next boot.
 
 ## Build and upload
 
@@ -69,6 +76,10 @@ pio run --target uploadfs
 - `DELETE /api/v1/footswitches?button=0&lane=0&slot=0` — remove one switch/effect mapping
 - `POST /api/v1/footswitches/learn?lane=0&slot=0` — wait up to 20 seconds for the next footswitch press and add it
 - `DELETE /api/v1/footswitches/learn` — cancel active assignment learning
+- `GET /api/v1/presets` — list stored preset IDs and names
+- `GET /api/v1/presets?id=1A` — retrieve a preset
+- `POST /api/v1/presets?id=1A` — save, rename, or overwrite a preset document
+- `DELETE /api/v1/presets?id=1A` — permanently remove a preset document
 - `GET /api/daisy/command?cmd=ping`
 - `GET /api/bridge/selftest`
 

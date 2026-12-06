@@ -6,9 +6,12 @@ export function Header({
   cpuUsage,
   tempo,
   busy,
+  activePreset,
+  presetsOpen,
   settingsOpen,
   onTapTempo,
   onSetTempo,
+  onPresets,
   onRefresh,
   onSettings,
 }) {
@@ -17,8 +20,16 @@ export function Header({
 
   return (
     <header class="app-header">
-      <div class="brand-mark" aria-label="Preset 1A"><strong>1</strong><span>A</span></div>
-      <div class="brand-copy"><small>van Es</small><h1>CHIMERA MULTI FX</h1></div>
+      <button
+        class={`brand-mark ${presetsOpen ? 'is-active' : ''}`}
+        type="button"
+        onClick={onPresets}
+        aria-label={`Open presets; current preset ${activePreset?.id || 'unsaved'}`}
+        aria-pressed={presetsOpen}
+      >
+        <strong>{activePreset?.bank || 1}</strong><span>{activePreset?.slot || 'A'}</span>
+      </button>
+      <div class="brand-copy"><small>van Es</small><h1>{activePreset?.name || 'CHIMERA MULTI FX'}</h1></div>
       <div class="header-status" aria-label="System status">
         <span class={`transport ${transportClass}`}><i aria-hidden="true" />{daisyOnline ? 'Online' : 'Offline'}</span>
         <span class="status-readout">CPU {cpu}%</span>

@@ -37,9 +37,34 @@ export function getFootswitches() {
   return requestApi('/footswitches');
 }
 
+export function assignFootswitch(button, lane, slot) {
+  const parameters = new URLSearchParams({ button, lane, slot });
+  return requestApi(`/footswitches?${parameters}`, { method: 'POST' });
+}
+
 export function unassignFootswitch(button, lane, slot) {
   const parameters = new URLSearchParams({ button, lane, slot });
   return requestApi(`/footswitches?${parameters}`, { method: 'DELETE' });
+}
+
+export function listPresets() {
+  return requestApi('/presets');
+}
+
+export function getPreset(id) {
+  return requestApi(`/presets?id=${encodeURIComponent(id)}`);
+}
+
+export function savePreset(id, preset) {
+  return requestApi(`/presets?id=${encodeURIComponent(id)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(preset),
+  });
+}
+
+export function deletePreset(id) {
+  return requestApi(`/presets?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export function startFootswitchLearn(lane, slot) {

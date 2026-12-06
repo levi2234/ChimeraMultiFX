@@ -16,5 +16,9 @@ struct Status {
 
 void begin();
 Status status();
+bool listPresets(String& json, String& error);
+bool readPreset(const String& id, String& json, String& error);
+bool writePreset(const String& id, const String& json, String& error);
+bool deletePreset(const String& id, String& error);
 
 } // namespace StorageManager

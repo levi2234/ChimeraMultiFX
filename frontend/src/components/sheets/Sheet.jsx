@@ -1,7 +1,7 @@
 export function Sheet({ title, eyebrow, onClose, children, className = '', style, actions = null }) {
   const layerClass = className.includes('cortex-library-sheet')
     ? 'sheet-layer is-left-drawer'
-    : `sheet-layer${className.includes('settings-sheet') ? ' is-full-screen' : ''}`;
+    : `sheet-layer${className.includes('settings-sheet') || className.includes('preset-browser') ? ' is-full-screen' : ''}`;
 
   return (
     <div class={layerClass} role="presentation">

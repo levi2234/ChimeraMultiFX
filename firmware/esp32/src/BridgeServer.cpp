@@ -322,6 +322,65 @@ void handleFootswitchLearnCancel() {
 	server->send(200, "application/json", "{\"learning\":false}");
 }
 
+void handlePresetsGet() {
+	sendCorsHeaders();
+	server->sendHeader("Cache-Control", "no-store");
+	String response;
+	String error;
+	if (server->hasArg("id")) {
+		if (StorageManager::readPreset(server->arg("id"), response, error)) {
+			server->send(200, "application/json", response);
+			return;
+		}
+	} else if (StorageManager::listPresets(response, error)) {
+		server->send(200, "application/json", response);
+		return;
+	}
+	const int status = error == "preset_not_found" ? 404
+		: error == "invalid_preset_id" ? 400 : 503;
+	server->send(status, "application/json", "{\"error\":\"" + error + "\"}");
+}
+
+void handlePresetsSave() {
+	sendCorsHeaders();
+	if (!server->hasArg("id")) {
+		server->send(400, "application/json", "{\"error\":\"missing_preset_id\"}");
+		return;
+	}
+	String body = server->arg("plain");
+	body.trim();
+	if (!body.startsWith("{") || !body.endsWith("}")
+		|| body.indexOf("\"schema_version\"") < 0
+		|| body.indexOf("\"name\"") < 0
+		|| body.indexOf("\"lanes\"") < 0) {
+		server->send(400, "application/json", "{\"error\":\"invalid_preset_document\"}");
+		return;
+	}
+	String error;
+	if (!StorageManager::writePreset(server->arg("id"), body, error)) {
+		const int status = error == "invalid_preset_id" || error == "invalid_preset_size" ? 400 : 503;
+		server->send(status, "application/json", "{\"error\":\"" + error + "\"}");
+		return;
+	}
+	server->send(200, "application/json", "{\"saved\":true,\"id\":\"" + server->arg("id") + "\"}");
+}
+
+void handlePresetsDelete() {
+	sendCorsHeaders();
+	if (!server->hasArg("id")) {
+		server->send(400, "application/json", "{\"error\":\"missing_preset_id\"}");
+		return;
+	}
+	String error;
+	if (!StorageManager::deletePreset(server->arg("id"), error)) {
+		const int status = error == "preset_not_found" ? 404
+			: error == "invalid_preset_id" ? 400 : 503;
+		server->send(status, "application/json", "{\"error\":\"" + error + "\"}");
+		return;
+	}
+	server->send(200, "application/json", "{\"deleted\":true,\"id\":\"" + server->arg("id") + "\"}");
+}
+
 void handleDaisyCommand() {
 	sendCorsHeaders();
 	if (!server->hasArg("cmd")) {
@@ -420,6 +479,10 @@ void setupRoutes(WebServer& routeServer, WebSocketsServer& socketServer) {
 	server->on("/api/v1/footswitches/learn", HTTP_POST, handleFootswitchLearnStart);
 	server->on("/api/v1/footswitches/learn", HTTP_DELETE, handleFootswitchLearnCancel);
 	server->on("/api/v1/footswitches/learn", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/presets", HTTP_GET, handlePresetsGet);
+	server->on("/api/v1/presets", HTTP_POST, handlePresetsSave);
+	server->on("/api/v1/presets", HTTP_DELETE, handlePresetsDelete);
+	server->on("/api/v1/presets", HTTP_OPTIONS, handleOptions);
 	server->on("/api/bridge/pins", HTTP_GET, handleBridgePins);
 	server->on("/api/gpio/read", HTTP_GET, handleGpioRead);
 	server->on("/api/gpio/write", HTTP_GET, handleGpioWrite);

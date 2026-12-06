@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import {
+  assignFootswitch,
   cancelFootswitchLearn,
   getFootswitches,
   startFootswitchLearn,
@@ -48,9 +49,39 @@ export function useFootswitches(commands, showError) {
     }
   }, [footswitches, showError]);
 
+  const refreshAssignments = useCallback(async () => {
+    const state = await getFootswitches();
+    setFootswitches(state);
+    return state;
+  }, []);
+
+  const replaceAssignments = useCallback(async (assignments) => {
+    const currentState = await getFootswitches();
+    const current = currentState.assignments || [];
+    const key = ({ button, lane, slot }) => `${button}:${lane}:${slot}`;
+    const wantedKeys = new Set(assignments.map(key));
+    const currentKeys = new Set(current.map(key));
+    try {
+      for (const assignment of current) {
+        if (!wantedKeys.has(key(assignment))) {
+          await unassignFootswitch(assignment.button, assignment.lane, assignment.slot);
+        }
+      }
+      for (const assignment of assignments) {
+        if (!currentKeys.has(key(assignment))) {
+          await assignFootswitch(assignment.button, assignment.lane, assignment.slot);
+        }
+      }
+      await refreshAssignments();
+    } catch (problem) {
+      await refreshAssignments().catch(() => {});
+      throw problem;
+    }
+  }, [refreshAssignments]);
+
   useEffect(() => {
-    getFootswitches().then(setFootswitches).catch(showError);
-  }, [showError]);
+    refreshAssignments().catch(showError);
+  }, [refreshAssignments, showError]);
 
   useEffect(() => commands.subscribe((event) => {
     if (event.type === 'footswitch_assigned') {
@@ -86,5 +117,12 @@ export function useFootswitches(commands, showError) {
     }
   }), [commands]);
 
-  return { footswitches, cancelLearning, startOrCancelLearning, unassign };
+  return {
+    footswitches,
+    cancelLearning,
+    startOrCancelLearning,
+    unassign,
+    refreshAssignments,
+    replaceAssignments,
+  };
 }

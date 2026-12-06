@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { GridSystem } from './components/GridSystem.jsx';
 import { Header } from './components/Header.jsx';
-import { EffectLibrarySheet, ParameterSheet, RouteSheet, SettingsSheet } from './components/Sheets.jsx';
+import { EffectLibrarySheet, ParameterSheet, PresetSheet, RouteSheet, SettingsSheet } from './components/Sheets.jsx';
 import { useFootswitches } from './hooks/useFootswitches.js';
 import { CommandManager } from './protocol/CommandManager.js';
+import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 
 const FALLBACK_INFO = {
@@ -20,6 +21,58 @@ const FALLBACK_EFFECTS = ['compressor', 'eq', 'chorus', 'tremolo'];
 
 function sameEffect(a, b) {
   return a && b && a.lane === b.lane && a.slot === b.slot;
+}
+
+function presetIdentity(id) {
+  const match = /^(\d{1,2})([A-D])$/.exec(id || '');
+  if (!match) return null;
+  const bank = Number(match[1]);
+  return bank >= 1 && bank <= 99 ? { id: `${bank}${match[2]}`, bank, slot: match[2] } : null;
+}
+
+function validatePreset(preset, capabilities) {
+  const identity = presetIdentity(preset?.id);
+  if (!identity || preset.schema_version !== 1 || typeof preset.name !== 'string' || !preset.name.trim()) {
+    throw new Error('Invalid preset metadata');
+  }
+  if (!Number.isFinite(preset.tempo_bpm) || preset.tempo_bpm < 30 || preset.tempo_bpm > 300) {
+    throw new Error('Invalid preset tempo');
+  }
+  if (!Array.isArray(preset.lanes) || preset.lanes.length !== capabilities.max_lanes) {
+    throw new Error('Preset lane count does not match this device');
+  }
+  const effectNames = new Set((capabilities.effects || [])
+    .map((effect) => (typeof effect === 'string' ? effect : effect?.name))
+    .filter(Boolean));
+  const inputs = new Set(capabilities.inputs || []);
+  const outputs = new Set(capabilities.outputs || []);
+  preset.lanes.forEach((lane, laneIndex) => {
+    if (lane?.lane !== laneIndex || !inputs.has(lane.input) || !outputs.has(lane.output)
+      || !Number.isFinite(lane.level) || lane.level < 0 || lane.level > 2
+      || !Array.isArray(lane.effects) || lane.effects.length > capabilities.max_slots) {
+      throw new Error(`Invalid lane ${laneIndex + 1} in preset`);
+    }
+    lane.effects.forEach((effect) => {
+      if (!effectNames.has(effect?.name) || typeof effect.enabled !== 'boolean'
+        || !effect.params || typeof effect.params !== 'object' || Array.isArray(effect.params)) {
+        throw new Error(`Invalid effect in lane ${laneIndex + 1}`);
+      }
+      Object.entries(effect.params).forEach(([parameter, value]) => {
+        if (!/^[A-Za-z0-9_]+$/.test(parameter) || !Number.isFinite(value)) {
+          throw new Error(`Invalid effect parameter in lane ${laneIndex + 1}`);
+        }
+      });
+    });
+  });
+  if (!Array.isArray(preset.footswitch_assignments)) throw new Error('Invalid footswitch assignments');
+  preset.footswitch_assignments.forEach(({ button, lane, slot }) => {
+    if (!Number.isInteger(button) || button < 0 || button > 3 || !Number.isInteger(lane)
+      || lane < 0 || lane >= capabilities.max_lanes || !Number.isInteger(slot)
+      || slot < 0 || slot >= capabilities.max_slots) {
+      throw new Error('Invalid footswitch assignment');
+    }
+  });
+  return identity;
 }
 
 const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane) => ({
@@ -46,6 +99,9 @@ export function AppController() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [uiPreferences, setUiPreferences] = useState(loadUiPreferences);
+  const [activePreset, setActivePreset] = useState(null);
+  const [presetCatalog, setPresetCatalog] = useState([]);
+  const [presetStorage, setPresetStorage] = useState({ available: false, writable: false, error: '' });
   const commandRef = useRef(null);
   if (!commandRef.current) commandRef.current = new CommandManager(setConnection);
   const commands = commandRef.current;
@@ -59,6 +115,7 @@ export function AppController() {
     cancelLearning: cancelLearn,
     startOrCancelLearning: learnFootswitch,
     unassign: removeFootswitchAssignment,
+    replaceAssignments,
   } = useFootswitches(commands, showError);
 
   const refreshCpuUsage = useCallback(async () => {
@@ -297,6 +354,146 @@ export function AppController() {
     }
   }, [commands, daisyOnline, info, showError]);
 
+  const refreshPresetCatalog = useCallback(async () => {
+    try {
+      const response = await listPresets();
+      setPresetCatalog(response.presets || []);
+      setPresetStorage({ available: response.available === true, writable: response.writable === true, error: '' });
+    } catch (problem) {
+      setPresetCatalog([]);
+      setPresetStorage({ available: false, writable: false, error: problem?.message || 'Preset storage unavailable' });
+    }
+  }, []);
+
+  const capturePreset = useCallback(async (id, name) => {
+    const overview = await commands.status();
+    const capturedLanes = [];
+    for (let laneIndex = 0; laneIndex < overview.lane_count; laneIndex += 1) {
+      const lane = await commands.statusLane(laneIndex);
+      const effects = [];
+      for (const summary of lane.effects) {
+        const effect = await commands.statusSlot(laneIndex, summary.slot);
+        effects.push({ name: effect.name, enabled: effect.enabled, params: effect.params });
+      }
+      capturedLanes.push({
+        lane: laneIndex,
+        input: lane.input,
+        output: lane.output,
+        level: lane.level,
+        effects,
+      });
+    }
+    const currentTempo = await commands.tempo();
+    return {
+      schema_version: 1,
+      id,
+      name,
+      updated_at: new Date().toISOString(),
+      tempo_bpm: currentTempo.bpm,
+      lanes: capturedLanes,
+      footswitch_assignments: (footswitches?.assignments || []).map(({ button, lane, slot }) => ({ button, lane, slot })),
+    };
+  }, [commands, footswitches]);
+
+  const applyPresetDsp = useCallback(async (preset) => {
+    for (let laneIndex = 0; laneIndex < info.max_lanes; laneIndex += 1) await commands.clear(laneIndex);
+    for (const lane of preset.lanes) {
+      await commands.route(lane.lane, lane.input, lane.output);
+      await commands.level(lane.lane, lane.level);
+      for (let slot = 0; slot < lane.effects.length; slot += 1) {
+        const effect = lane.effects[slot];
+        await commands.add(lane.lane, effect.name);
+        for (const [parameter, value] of Object.entries(effect.params)) {
+          await commands.set(lane.lane, slot, parameter, Number(value).toPrecision(7));
+        }
+        if (!effect.enabled) await commands.bypass(lane.lane, slot, false);
+      }
+    }
+    await commands.setTempo(preset.tempo_bpm);
+  }, [commands, info.max_lanes]);
+
+  const loadPreset = useCallback(async (id) => {
+    if (!daisyOnline) {
+      showError('Daisy unavailable; cannot load preset');
+      return;
+    }
+    setBusy(true);
+    let recovery;
+    try {
+      const preset = await getPreset(id);
+      const identity = validatePreset(preset, info);
+      recovery = await capturePreset('1A', 'Recovery');
+      await applyPresetDsp(preset);
+      await replaceAssignments(preset.footswitch_assignments);
+      await refreshLanes();
+      setTempo(await commands.tempo());
+      setActivePreset({ ...identity, name: preset.name });
+      setSheet(null);
+    } catch (problem) {
+      if (recovery) {
+        try {
+          await applyPresetDsp(recovery);
+          await replaceAssignments(recovery.footswitch_assignments);
+          await refreshLanes();
+          setTempo(await commands.tempo());
+        } catch { /* Preserve the original load error. */ }
+      }
+      showError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }, [applyPresetDsp, capturePreset, commands, daisyOnline, info, refreshLanes, replaceAssignments, showError]);
+
+  const storePreset = useCallback(async (id, name) => {
+    if (!daisyOnline) {
+      showError('Daisy unavailable; cannot save preset');
+      return;
+    }
+    setBusy(true);
+    try {
+      const identity = presetIdentity(id);
+      if (!identity) throw new Error('Invalid preset slot');
+      const preset = await capturePreset(id, name);
+      validatePreset(preset, info);
+      await savePreset(id, preset);
+      setActivePreset({ ...identity, name });
+      await refreshPresetCatalog();
+    } catch (problem) {
+      showError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }, [capturePreset, daisyOnline, info, refreshPresetCatalog, showError]);
+
+  const renamePreset = useCallback(async (id, name) => {
+    setBusy(true);
+    try {
+      const preset = await getPreset(id);
+      const renamed = { ...preset, name, updated_at: new Date().toISOString() };
+      validatePreset(renamed, info);
+      await savePreset(id, renamed);
+      if (activePreset?.id === id) setActivePreset((current) => ({ ...current, name }));
+      await refreshPresetCatalog();
+    } catch (problem) {
+      showError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }, [activePreset?.id, info, refreshPresetCatalog, showError]);
+
+  const removePreset = useCallback(async (id) => {
+    setBusy(true);
+    try {
+      await deletePreset(id);
+      if (activePreset?.id === id) setActivePreset(null);
+      await refreshPresetCatalog();
+    } catch (problem) {
+      showError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }, [activePreset?.id, refreshPresetCatalog, showError]);
+
   const selectedEffect = useMemo(() => {
     if (sheet?.type !== 'parameter') return null;
     return lanes[sheet.lane]?.effects.find((effect) => effect.slot === sheet.slot) || sheet.effect || null;
@@ -311,9 +508,15 @@ export function AppController() {
         cpuUsage={cpuUsage}
         tempo={tempo}
         busy={busy}
+        activePreset={activePreset}
+        presetsOpen={sheet?.type === 'presets'}
         settingsOpen={sheet?.type === 'settings'}
         onTapTempo={tapTempo}
         onSetTempo={changeTempo}
+        onPresets={() => {
+          setSheet((current) => current?.type === 'presets' ? null : { type: 'presets' });
+          refreshPresetCatalog();
+        }}
         onRefresh={refresh}
         onSettings={() => setSheet((current) => current?.type === 'settings' ? null : { type: 'settings' })}
       />
@@ -336,6 +539,22 @@ export function AppController() {
         onMove={moveEffect}
       />
 
+      {sheet?.type === 'presets' && (
+        <PresetSheet
+          activePreset={activePreset}
+          catalog={presetCatalog}
+          available={presetStorage.available}
+          writable={presetStorage.writable}
+          error={presetStorage.error}
+          busy={busy}
+          onLoad={loadPreset}
+          onSave={storePreset}
+          onRename={renamePreset}
+          onRemove={removePreset}
+          onRefresh={refreshPresetCatalog}
+          onClose={() => setSheet(null)}
+        />
+      )}
       {sheet?.type === 'settings' && (
         <SettingsSheet
           connection={connection}
