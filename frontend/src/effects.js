@@ -62,6 +62,10 @@ const EFFECT_LABELS = {
   room_reverb: 'Room Reverb',
 };
 
+const EFFECT_IDS_BY_LABEL = Object.fromEntries(
+  Object.entries(EFFECT_LABELS).map(([id, label]) => [label, id]),
+);
+
 const EFFECT_TYPES = [
   { id: 'distortion', label: 'Distortion' },
   { id: 'modulation', label: 'Modulation' },
@@ -104,6 +108,10 @@ export function effectColor(name) {
 
 export function effectGlyph(name) {
   return EFFECT_GLYPHS[name] || '∿';
+}
+
+export function effectId(name) {
+  return EFFECT_IDS_BY_LABEL[name] || name;
 }
 
 export function effectLabel(name) {

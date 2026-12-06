@@ -5,6 +5,7 @@ import { EffectLibrarySheet, ParameterSheet, PresetSheet, RouteSheet, SettingsSh
 import { useFootswitches } from './hooks/useFootswitches.js';
 import { CommandManager } from './protocol/CommandManager.js';
 import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
+import { effectId } from './effects.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 
 const FALLBACK_INFO = {
@@ -21,6 +22,14 @@ const FALLBACK_EFFECTS = ['compressor', 'eq', 'chorus', 'tremolo'];
 
 function sameEffect(a, b) {
   return a && b && a.lane === b.lane && a.slot === b.slot;
+}
+
+function normalizeEffect(effect) {
+  return effect ? { ...effect, name: effectId(effect.name) } : effect;
+}
+
+function normalizeLane(lane) {
+  return lane ? { ...lane, effects: lane.effects?.map(normalizeEffect) || [] } : lane;
 }
 
 function presetIdentity(id) {
@@ -53,7 +62,7 @@ function validatePreset(preset, capabilities) {
       throw new Error(`Invalid lane ${laneIndex + 1} in preset`);
     }
     lane.effects.forEach((effect) => {
-      if (!effectNames.has(effect?.name) || typeof effect.enabled !== 'boolean'
+      if (!effectNames.has(effectId(effect?.name)) || typeof effect.enabled !== 'boolean'
         || !effect.params || typeof effect.params !== 'object' || Array.isArray(effect.params)) {
         throw new Error(`Invalid effect in lane ${laneIndex + 1}`);
       }
@@ -132,19 +141,21 @@ export function AppController() {
   }, [commands, info, showError]);
 
   const mergeLane = useCallback((lane) => {
+    const normalizedLane = normalizeLane(lane);
     setLanes((current) => {
       const next = [...current];
-      next[lane.lane] = lane;
+      next[normalizedLane.lane] = normalizedLane;
       return next;
     });
   }, []);
 
   const mergeSlot = useCallback((slot) => {
+    const normalizedSlot = normalizeEffect(slot);
     setLanes((current) => current.map((lane, laneIndex) => {
-      if (laneIndex !== slot.lane) return lane;
+      if (laneIndex !== normalizedSlot.lane) return lane;
       return {
         ...lane,
-        effects: lane.effects.map((effect) => effect.slot === slot.slot ? slot : effect),
+        effects: lane.effects.map((effect) => effect.slot === normalizedSlot.slot ? normalizedSlot : effect),
       };
     }));
   }, []);
@@ -373,7 +384,7 @@ export function AppController() {
       const effects = [];
       for (const summary of lane.effects) {
         const effect = await commands.statusSlot(laneIndex, summary.slot);
-        effects.push({ name: effect.name, enabled: effect.enabled, params: effect.params });
+        effects.push({ name: effectId(effect.name), enabled: effect.enabled, params: effect.params });
       }
       capturedLanes.push({
         lane: laneIndex,
@@ -402,7 +413,7 @@ export function AppController() {
       await commands.level(lane.lane, lane.level);
       for (let slot = 0; slot < lane.effects.length; slot += 1) {
         const effect = lane.effects[slot];
-        await commands.add(lane.lane, effect.name);
+        await commands.add(lane.lane, effectId(effect.name));
         for (const [parameter, value] of Object.entries(effect.params)) {
           await commands.set(lane.lane, slot, parameter, Number(value).toPrecision(7));
         }
