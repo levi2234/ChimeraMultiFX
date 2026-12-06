@@ -1,0 +1,20 @@
+.parameter-sheet { border-top: 4px solid var(--effect-color); background: var(--bg); }
+.parameter-sheet .sheet-header { min-height: 62px; padding-bottom: 15px; border-bottom: 1px solid var(--border); }
+.parameter-sheet .sheet-header small { color: var(--muted); }
+.parameter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 10px; }
+.parameter-control { position: relative; display: grid; min-width: 0; min-height: 152px; place-items: center; gap: 7px; padding: 15px 12px 12px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.parameter-control::before { position: absolute; top: 0; right: 0; left: 0; height: 3px; background: var(--effect-color); content: ''; }
+.parameter-name { max-width: 100%; overflow: hidden; color: var(--muted); font-size: .57rem; font-weight: 750; letter-spacing: .11em; text-align: center; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.knob { position: relative; display: grid; width: 72px; height: 72px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: conic-gradient(from 225deg, var(--effect-color) 0deg, var(--effect-color) var(--knob-progress), var(--surface-2) var(--knob-progress), var(--surface-2) 270deg, transparent 270deg); box-shadow: 0 2px 5px #25252512; cursor: ns-resize; touch-action: none; }
+.knob::before { position: absolute; width: 58px; height: 58px; border: 1px solid #c9c6bd; border-radius: 50%; background: #f4f2ec; content: ''; }
+.knob::after { position: absolute; inset: 8px; border-radius: 50%; border: 1px solid #ffffffaa; content: ''; }
+.knob-cap { position: relative; width: 2px; height: 22px; border-radius: 2px; background: var(--ink); transform: rotate(var(--knob-turn)); transform-origin: 50% 100%; translate: 0 -11px; }
+.parameter-slider { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.parameter-value { color: var(--ink); font-size: .72rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.parameter-switch { align-content: start; margin: 0; }
+.parameter-switch legend { padding: 0; text-align: center; }
+.parameter-switch-options { display: grid; width: 100%; gap: 6px; margin-top: 8px; }
+.parameter-switch-options button { min-height: 33px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--muted); font-size: .57rem; font-weight: 700; letter-spacing: .05em; }
+.parameter-switch-options button.is-selected { border-color: var(--effect-color); background: color-mix(in srgb, var(--effect-color) 16%, var(--surface)); color: var(--ink); }
+.sheet-loading { padding: 30px; color: var(--muted); text-align: center; }
+

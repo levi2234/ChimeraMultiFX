@@ -1,0 +1,23 @@
+.touch-app { display: grid; grid-template-rows: 88px minmax(0, 1fr); height: 100dvh; overflow: hidden; background: transparent; }
+.app-header { position: relative; z-index: 20; display: flex; align-items: center; gap: 66px; min-width: 0; padding: 10px 29px 8px; border-bottom: 1px solid #c8c5be; }
+.brand-mark { display: flex; align-items: baseline; flex: 0 0 76px; font-size: 4rem; font-weight: 800; line-height: .82; letter-spacing: -.12em; }
+.brand-mark span { color: #7bc4b2; }
+.brand-copy { min-width: 0; }
+.brand-copy small { display: block; color: #4c4b47; font-size: .76rem; font-weight: 500; letter-spacing: .42em; }
+.brand-copy h1 { max-width: 48vw; margin: 8px 0 0; overflow: hidden; font-size: clamp(1.45rem, 1.75vw, 2rem); font-weight: 500; line-height: 1; letter-spacing: .24em; text-overflow: ellipsis; white-space: nowrap; }
+.header-status { display: flex; height: 49px; align-items: stretch; margin-left: auto; overflow: hidden; border: 1px solid var(--border); border-radius: 19px; background: #f3f1ec99; box-shadow: 0 1px 2px #24242408; font-size: .71rem; font-weight: 700; }
+.transport, .status-readout { display: flex; align-items: center; padding: 0 16px; border-right: 1px solid var(--border); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.transport { gap: 7px; }
+.transport i { width: 8px; height: 8px; border-radius: 50%; background: #aaa79f; }
+.transport.websocket i, .transport.http i { background: #49bd8d; box-shadow: 0 0 0 3px #49bd8d1d; }
+.transport.offline i { background: #d26b64; box-shadow: 0 0 0 3px #d26b641d; }
+.status-readout { gap: 6px; }
+.status-readout b { font-weight: 500; }
+.refresh-action { display: grid; width: 47px; place-items: center; background: linear-gradient(90deg, transparent, #e9e6df); font-size: 1.22rem; transition: background .15s ease; }
+.refresh-action:hover { background: var(--surface-2); }
+.mode-label { display: grid; height: 49px; min-width: 86px; place-items: center; padding: 0 18px; border: 1px solid var(--border); border-radius: 19px; background: #f3f1ec99; font-size: .68rem; font-weight: 750; letter-spacing: .08em; white-space: nowrap; }
+.settings-action { display: grid; flex: 0 0 49px; width: 49px; height: 49px; place-items: center; border: 1px solid var(--border); border-radius: 19px; background: #f3f1ec99; color: var(--ink); transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.settings-action span { font-size: 1.3rem; line-height: 1; }
+.settings-action:hover, .settings-action.is-active { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 13%, var(--surface)); }
+.settings-action.is-active span { transform: rotate(24deg); }
+

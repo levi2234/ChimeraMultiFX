@@ -1,0 +1,68 @@
+:root {
+  color-scheme: light;
+  --bg: #efede7;
+  --surface: #f4f1eb;
+  --surface-2: #e9e6df;
+  --ink: #232323;
+  --muted: #77756f;
+  --border: #cfcbc3;
+  --line: #aaa79f;
+  --accent: #55b795;
+  --violet: #9a83a2;
+  --danger: #b85f5a;
+  font-family: Inter, Geist, "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #171817;
+  --surface: #212220;
+  --surface-2: #292a27;
+  --ink: #efeee9;
+  --muted: #a6a39b;
+  --border: #41413d;
+  --line: #61615b;
+  --accent: #66c7a5;
+  --violet: #b9a0c1;
+  --danger: #dc7a73;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --bg: #171817;
+    --surface: #212220;
+    --surface-2: #292a27;
+    --ink: #efeee9;
+    --muted: #a6a39b;
+    --border: #41413d;
+    --line: #61615b;
+    --accent: #66c7a5;
+    --violet: #b9a0c1;
+    --danger: #dc7a73;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body, #app { width: 100%; min-height: 100%; margin: 0; background: var(--bg); }
+body {
+  color: var(--ink);
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  background:
+    radial-gradient(circle at 9% 18%, #ffffff55 0, transparent 32%),
+    radial-gradient(circle at 70% 55%, #ffffff38 0, transparent 38%),
+    linear-gradient(120deg, #efede7, #f2efea 55%, #ebe9e3);
+}
+button, input { color: inherit; font: inherit; }
+button { border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+button:active { transform: scale(.98); }
+button:disabled { cursor: default; opacity: .45; }
+:root[data-theme="dark"] body { background: radial-gradient(circle at 9% 18%, #ffffff0a 0, transparent 32%), linear-gradient(120deg, #171817, #1d1e1c 55%, #151614); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] body { background: radial-gradient(circle at 9% 18%, #ffffff0a 0, transparent 32%), linear-gradient(120deg, #171817, #1d1e1c 55%, #151614); } }
+

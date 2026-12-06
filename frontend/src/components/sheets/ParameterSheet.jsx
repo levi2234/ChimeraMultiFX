@@ -1,0 +1,38 @@
+import { effectColor, effectLabel } from '../../effects.js';
+import { ParameterKnob } from '../ParameterKnob.jsx';
+import { Sheet } from './Sheet.jsx';
+
+export function ParameterSheet({ selection, effect, metadata, onSet, onBypass, onRemove, onClose }) {
+  if (!effect) return null;
+  const params = effect.params || {};
+  return (
+    <Sheet
+      title={effectLabel(effect.name)}
+      eyebrow={`LANE ${selection.lane + 1} · SLOT ${selection.slot + 1}`}
+      onClose={onClose}
+      className="parameter-sheet"
+      style={{ '--effect-color': effectColor(effect.name) }}
+      actions={(
+        <div class="sheet-actions">
+          <button type="button" class={effect.enabled ? 'active-action' : ''} onClick={() => onBypass(!effect.enabled)}>
+            {effect.enabled ? 'BYPASS' : 'ENABLE'}
+          </button>
+          <button type="button" class="danger-action" onClick={onRemove}>REMOVE</button>
+        </div>
+      )}
+    >
+      {!metadata && <div class="sheet-loading">Loading parameters…</div>}
+      <div class="parameter-grid">
+        {Object.entries(metadata?.params || {}).map(([name, info]) => (
+          <ParameterKnob
+            key={name}
+            name={name}
+            value={params[name] ?? info.default}
+            info={info}
+            onCommit={onSet}
+          />
+        ))}
+      </div>
+    </Sheet>
+  );
+}
