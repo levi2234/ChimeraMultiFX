@@ -8,6 +8,7 @@
 #include "../include/effects/time/BossDD3.h"
 #include "../include/effects/time/CarbonCopy.h"
 #include "../include/effects/modulation/SubNUp.h"
+#include "../include/core/TempoClock.h"
 #include "../Router.h"
 #include <cassert>
 #include <cmath>
@@ -329,6 +330,35 @@ void CheckOctaver() {
 	assert(up > original * 2.0f);
 }
 
+void CheckTempoClock() {
+	TempoClock tempo;
+	tempo.Init(SAMPLE_RATE);
+	assert(fabsf(tempo.Bpm() - 120.0f) < 0.001f);
+	assert(fabsf(tempo.SamplesPerBeat() - 24000.0f) < 0.001f);
+
+	tempo.Advance(12000);
+	assert(fabsf(tempo.BeatPhase() - 0.5f) < 0.001f);
+	tempo.Advance(12000);
+	assert(tempo.BeatCount() == 1);
+	assert(tempo.BeatPhase() < 0.001f);
+
+	assert(!tempo.Tap(1000));
+	assert(tempo.Tap(1500));
+	assert(fabsf(tempo.Bpm() - 120.0f) < 0.001f);
+	assert(tempo.Tap(2020));
+	assert(tempo.Tap(2500));
+	assert(fabsf(tempo.Bpm() - 120.0f) < 0.5f);
+
+	assert(!tempo.Tap(5001));
+	assert(tempo.TapCount() == 1);
+	assert(fabsf(tempo.Bpm() - 120.0f) < 0.5f);
+
+	tempo.SetBpm(90.0f);
+	assert(fabsf(tempo.Bpm() - 90.0f) < 0.001f);
+	assert(tempo.TapCount() == 0);
+	assert(fabsf(tempo.SubdivisionSamples(0.25f) - 8000.0f) < 0.001f);
+}
+
 float MeasureHallHighFrequencyTail(float damping) {
 	HallReverb effect;
 	effect.Init(SAMPLE_RATE);
@@ -352,6 +382,7 @@ float MeasureHallHighFrequencyTail(float damping) {
 }
 
 int main() {
+	CheckTempoClock();
 	CheckRouterActivation();
 	TubeScreamer tube_screamer;
 	KlonCentaur klon;

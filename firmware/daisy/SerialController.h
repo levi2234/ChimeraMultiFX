@@ -6,6 +6,7 @@
 #include "include/core/SerialTransport.h"
 #include "include/core/EffectRegistry.h"
 #include "include/core/SerialResponseBuilder.h"
+#include "include/core/TempoClock.h"
 
 #include <cstring>
 #include <cstdio>
@@ -34,6 +35,7 @@
 //   status                                   → full router state as JSON
 //   info                                     → system capabilities as JSON
 //   effect <effect>                          → effect parameter metadata as JSON
+//   tempo [tap|set <bpm>]                    → read or update the global tempo
 //   ping                                     → protocol/link test
 //   dfu                                      → reboot into STM32 DFU bootloader
 //   reset                                    → software-reset the Daisy Seed
@@ -51,10 +53,12 @@ public:
     static constexpr size_t USB_RX_QUEUE_LEN = 512;
 
     void Init(Router* router,
+              TempoClock* tempo,
               float sample_rate,
               daisy::UsbHandle* usb = nullptr,
               daisy::UartHandler* uart = nullptr) {
         router_ = router;
+        tempo_ = tempo;
         sample_rate_ = sample_rate;
         usb_ = usb;
         uart_ = uart;
@@ -181,6 +185,7 @@ private:
     };
 
     Router* router_ = nullptr;
+    TempoClock* tempo_ = nullptr;
     float   sample_rate_ = 48000.f;
     daisy::UsbHandle* usb_ = nullptr;
     daisy::UartHandler* uart_ = nullptr;
@@ -278,6 +283,7 @@ private:
         else if (strcmp(tokens[0], "setpin") == 0)  CmdSetPin(tokens, n);
         else if (strcmp(tokens[0], "getpin") == 0)  CmdGetPin(tokens, n);
         else if (strcmp(tokens[0], "cpu_usage") == 0)  CmdCpuUsage();
+        else if (strcmp(tokens[0], "tempo") == 0) CmdTempo(tokens, n);
         else if (strcmp(tokens[0], "storage") == 0) CmdStorage();
         else if (strcmp(tokens[0], "reset") == 0)  CmdReset();
         else Reply("ERR unknown command\n");
@@ -593,7 +599,7 @@ private:
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"outputs\":[\"out1\",\"out2\",\"both\",\"none\"],");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
+             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);
     }
 
@@ -635,6 +641,37 @@ private:
     void CmdCpuUsage() {
         const uint32_t usage = audio_cpu_usage_hundredths_;
         Reply("CPU Usage: %u.%02u%%\n", usage / 100, usage % 100);
+    }
+
+    void CmdTempo(char** t, int n) {
+        if (!tempo_) { Reply("ERR tempo unavailable\n"); return; }
+
+        if (n == 2 && strcmp(t[1], "tap") == 0) {
+            const uint32_t now = daisy::System::GetNow();
+            daisy::ScopedIrqBlocker block;
+            tempo_->Tap(now);
+        } else if (n == 3 && strcmp(t[1], "set") == 0) {
+            char* end = nullptr;
+            const float bpm = strtof(t[2], &end);
+            if (!end || *end != '\0' || !std::isfinite(bpm)
+                || bpm < TempoClock::kMinBpm || bpm > TempoClock::kMaxBpm) {
+                Reply("ERR tempo must be 30-300 BPM\n");
+                return;
+            }
+            tempo_->SetBpm(bpm);
+        } else if (n != 1) {
+            Reply("ERR usage: tempo [tap|set <bpm>]\n");
+            return;
+        }
+
+        int pos = 0;
+        Append(json_buf_, JSON_BUF_LEN, pos, "{\"bpm\":");
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, tempo_->Bpm(), 2);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"ms_per_beat\":");
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, tempo_->BeatDurationSeconds() * 1000.0f, 2);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"tap_count\":%u}\n",
+               static_cast<unsigned>(tempo_->TapCount()));
+        SendBuffer(json_buf_, pos);
     }
 
     void CmdStorage() {

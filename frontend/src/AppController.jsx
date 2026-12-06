@@ -37,6 +37,7 @@ export function AppController() {
   const [info, setInfo] = useState(FALLBACK_INFO);
   const [lanes, setLanes] = useState(FALLBACK_LANES);
   const [cpuUsage, setCpuUsage] = useState(null);
+  const [tempo, setTempo] = useState({ bpm: 120, ms_per_beat: 500, tap_count: 0 });
   const [metadata, setMetadata] = useState({});
   const [connection, setConnection] = useState('offline');
   const [daisyOnline, setDaisyOnline] = useState(false);
@@ -106,10 +107,12 @@ export function AppController() {
     setBusy(true);
     try {
       await refreshLanes();
+      let capabilities = info;
       if (info?.offline) {
-        const capabilities = await commands.info();
+        capabilities = await commands.info();
         setInfo(capabilities);
       }
+      if (capabilities?.commands?.includes('tempo')) setTempo(await commands.tempo());
       setDaisyOnline(true);
     } catch (problem) {
       setDaisyOnline(false);
@@ -175,6 +178,7 @@ export function AppController() {
       } else {
         setCpuUsage(null);
       }
+      if (capabilities.commands?.includes('tempo')) setTempo(await commands.tempo());
       setDaisyOnline(true);
       commands.connect().catch(() => setConnection('http'));
       if (!background) setBusy(false);
@@ -269,6 +273,30 @@ export function AppController() {
     });
   }, [commands, info, mutate, showError]);
 
+  const tapTempo = useCallback(async () => {
+    if (!daisyOnline || !info?.commands?.includes('tempo tap')) return;
+    setBusy(true);
+    try {
+      setTempo(await commands.tapTempo());
+    } catch (problem) {
+      showError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }, [commands, daisyOnline, info, showError]);
+
+  const changeTempo = useCallback(async (bpm) => {
+    if (!daisyOnline || !info?.commands?.includes('tempo set')) return;
+    setBusy(true);
+    try {
+      setTempo(await commands.setTempo(bpm));
+    } catch (problem) {
+      showError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }, [commands, daisyOnline, info, showError]);
+
   const selectedEffect = useMemo(() => {
     if (sheet?.type !== 'parameter') return null;
     return lanes[sheet.lane]?.effects.find((effect) => effect.slot === sheet.slot) || sheet.effect || null;
@@ -281,8 +309,11 @@ export function AppController() {
         connection={connection}
         daisyOnline={daisyOnline}
         cpuUsage={cpuUsage}
+        tempo={tempo}
         busy={busy}
         settingsOpen={sheet?.type === 'settings'}
+        onTapTempo={tapTempo}
+        onSetTempo={changeTempo}
         onRefresh={refresh}
         onSettings={() => setSheet((current) => current?.type === 'settings' ? null : { type: 'settings' })}
       />

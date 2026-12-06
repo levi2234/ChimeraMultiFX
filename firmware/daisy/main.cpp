@@ -8,6 +8,7 @@
 #include "Router.h"
 #include "SerialController.h"
 #include "include/core/DaisyStorage.h"
+#include "include/core/TempoClock.h"
 
 using namespace daisy;
 
@@ -16,6 +17,7 @@ using namespace daisy;
 // ==========================================
 static DaisySeed hw;
 static Router router; // Audio routing engine that manages lanes and effects
+static TempoClock tempo;
 static SerialController serial; // UART command interface that allows dynamic control of the router and effects
 static UartHandler esp_uart;
 static uint8_t esp_uart_rx_dma_buffer[SerialController::UART_RX_DMA_BUFFER_LEN];
@@ -49,6 +51,7 @@ void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, s
         out[1][i] = result.out2;
     }
 
+    tempo.Advance(size);
     serial.RecordAudioCallback();
 }
 
@@ -59,6 +62,7 @@ int main(void) {
     hw.Init();
     hw.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     float sr = hw.AudioSampleRate();
+    tempo.Init(sr);
 
     DaisyStorage::Init();
 
@@ -74,7 +78,7 @@ int main(void) {
     esp_uart_config.pin_config.rx = seed::D14; // Physical pin 15 / PB7 / USART1_RX, wire from ESP32 GPIO17 TX
     esp_uart.Init(esp_uart_config);
 
-    serial.Init(&router, sr, &hw.usb_handle, &esp_uart);
+    serial.Init(&router, &tempo, sr, &hw.usb_handle, &esp_uart);
     const DaisyStorage::Status& storage = DaisyStorage::GetStatus();
     serial.SetStorageStatus(storage.mounted,
                             storage.readable,

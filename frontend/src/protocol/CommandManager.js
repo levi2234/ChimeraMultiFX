@@ -183,6 +183,9 @@ export class CommandManager {
   statusLane(lane) { return this.json(`status lane ${lane}`); }
   statusSlot(lane, slot) { return this.json(`status slot ${lane} ${slot}`); }
   cpuUsage(options) { return this.send('cpu_usage', options).then(parseCpuUsage); }
+  tempo() { return this.json('tempo'); }
+  tapTempo() { return this.json('tempo tap'); }
+  setTempo(bpm) { return this.json(`tempo set ${bpm}`); }
   add(lane, effect) { return this.send(`add ${lane} ${effect}`); }
   remove(lane, slot) { return this.send(`remove ${lane} ${slot}`); }
   clear(lane) { return this.send(`clear ${lane}`); }
