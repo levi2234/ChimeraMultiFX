@@ -67,16 +67,7 @@ Commands are newline-terminated ASCII strings. They are transport-neutral: USB C
 - `ping`
 - `dfu`
 
-Effect names currently advertised by `info`:
-
-- `distortion`
-- `bitcrusher`
-- `overdrive`
-- `chorus`
-- `tremolo`
-- `delay`
-- `compressor`
-- `lowpass`
+Effect names are advertised dynamically by `info` from `EffectRegistry`. The current catalog includes `boost`, `TubeScreamer`, `KlonCentaur`, `BigMuffPi`, `FulltoneOCD`, modulation effects, dynamics effects, and filters.
 
 Input names:
 

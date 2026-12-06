@@ -20,7 +20,7 @@ struct Status {
 };
 
 static daisy::SdmmcHandler sdmmc;
-static daisy::FatFSInterface fatfs DMA_BUFFER_MEM_SECTION;
+static daisy::FatFSInterface fatfs;
 static Status current_status;
 static char write_probe_error[96] = "write_probe_failed";
 

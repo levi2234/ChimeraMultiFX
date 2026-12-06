@@ -50,7 +50,7 @@ public:
 		float tone_cut = 1750.0f * powf(7.2f, tone_z_);
 		tone_lp_ += Coeff(tone_cut, sample_rate_) * (mode_voiced - tone_lp_);
 
-		float compensation = 0.92f / (1.0f + 0.58f * drive_z_);
+		float compensation = 1.56f / (1.0f + 7.5f * drive_z_);
 		float output_gain = (0.05f + 2.45f * volume_z_ * volume_z_) * compensation;
 		float wet = tone_lp_ * output_gain;
 		float dc_blocked = wet - dc_x1_ + 0.995f * dc_y1_;

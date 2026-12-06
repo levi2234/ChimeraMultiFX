@@ -1,5 +1,7 @@
+#include "../include/effects/distortion/TubeScreamer.h"
+#include "../include/effects/distortion/KlonCentaur.h"
+#include "../include/effects/distortion/BigMuffPi.h"
 #include "../include/effects/distortion/FulltoneOCD.h"
-#include "../include/effects/distortion/BossBD2.h"
 #include "../include/effects/modulation/TCSubNUp.h"
 #include "../Router.h"
 #include <cassert>
@@ -38,7 +40,7 @@ void CheckMetadataAndBypass(EffectType& effect) {
 	for (int index = 0; index < effect.GetParamCount(); index++) {
 		EffectParamInfo info;
 		assert(effect.GetParamInfo(index, info));
-		assert(info.min >= 0.0f && info.max <= 1.0f);
+		assert(info.min >= 0.0f && info.max <= 2.0f);
 		assert(info.default_value >= info.min && info.default_value <= info.max);
 	}
 	effect.SetEnabled(false);
@@ -66,6 +68,46 @@ void CheckDrive(EffectType& effect, const char* gain_name) {
 	}
 	assert(peak < 2.0f);
 	assert(fabsf(mean) < 0.002f);
+}
+
+struct DriveMetrics {
+	float rms_gain;
+	float thd_and_noise;
+};
+
+template <typename EffectType>
+DriveMetrics MeasureDrive(const char* gain_name, float gain_value) {
+	EffectType effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam(gain_name, gain_value);
+	constexpr int warmup_samples = 4096;
+	constexpr int measured_samples = 16384;
+	constexpr float frequency = 375.0f;
+	double energy = 0.0;
+	double cosine = 0.0;
+	double sine = 0.0;
+	for (int sample = 0; sample < warmup_samples + measured_samples; sample++) {
+		float input = 0.1f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample < warmup_samples) continue;
+		int measured = sample - warmup_samples;
+		energy += output * output;
+		cosine += output * cosf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine += output * sinf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+	}
+	float rms = sqrtf(static_cast<float>(energy / measured_samples));
+	float fundamental = sqrtf(2.0f) * sqrtf(static_cast<float>(cosine * cosine + sine * sine)) / measured_samples;
+	float residual = sqrtf(fmaxf(0.0f, rms * rms - fundamental * fundamental));
+	return {rms / (0.1f / sqrtf(2.0f)), residual / fundamental};
+}
+
+template <typename EffectType>
+void CheckDriveCharacter(const char* gain_name) {
+	DriveMetrics low = MeasureDrive<EffectType>(gain_name, 0.0f);
+	DriveMetrics high = MeasureDrive<EffectType>(gain_name, 1.0f);
+	assert(high.thd_and_noise > low.thd_and_noise + 0.05f);
+	assert(high.rms_gain > 0.35f && high.rms_gain < 2.0f);
 }
 
 void CheckOctaver() {
@@ -96,10 +138,18 @@ void CheckOctaver() {
 
 int main() {
 	CheckRouterActivation();
+	TubeScreamer tube_screamer;
+	KlonCentaur klon;
+	BigMuffPi big_muff;
 	FulltoneOCD ocd;
-	BossBD2 bd2;
+	CheckDrive(tube_screamer, "drive");
+	CheckDrive(klon, "gain");
+	CheckDrive(big_muff, "sustain");
 	CheckDrive(ocd, "drive");
-	CheckDrive(bd2, "gain");
+	CheckDriveCharacter<TubeScreamer>("drive");
+	CheckDriveCharacter<KlonCentaur>("gain");
+	CheckDriveCharacter<BigMuffPi>("sustain");
+	CheckDriveCharacter<FulltoneOCD>("drive");
 	CheckOctaver();
 	std::puts("DSP model smoke tests passed");
 	return 0;

@@ -73,16 +73,7 @@ Commands are newline-terminated ASCII strings. They are transport-neutral: USB C
 - `ping`
 - `dfu`
 
-Effect names currently advertised by `info`:
-
-- `distortion`
-- `bitcrusher`
-- `overdrive`
-- `chorus`
-- `tremolo`
-- `delay`
-- `compressor`
-- `lowpass`
+Effect names are advertised dynamically by `info` from `EffectRegistry`. The current catalog includes `boost`, `TubeScreamer`, `KlonCentaur`, `BigMuffPi`, `FulltoneOCD`, modulation effects, dynamics effects, and filters.
 
 Input names:
 
@@ -107,7 +98,7 @@ Use this profile when interpreting Daisy/ESP32 bridge behavior:
 
 - USB CDC and ESP32 UART are peer command transports with independent framing state and shared command handlers.
 - The ESP32 bridge prefixes UART commands with an `@XXXXXXXX` request ID. The Daisy echoes that ID so delayed replies can be rejected; untagged commands remain supported.
-- The ESP32 bridge forwards HTTP commands such as `ping`, `info`, `status`, and `add 0 delay` to the Daisy over UART, then returns the Daisy reply body.
+- The ESP32 bridge forwards HTTP commands such as `ping`, `info`, `status`, and `add 0 chorus` to the Daisy over UART, then returns the Daisy reply body.
 - Command framing is newline or carriage-return terminated ASCII; there is no binary packet framing on the Daisy side.
 - Replies must be short, newline-terminated text. JSON replies should stay on one line so bridge clients can read exactly one response.
 - Daisy USART1 is configured at 115200 baud with Daisy `D13` / `PB6` as TX and `D14` / `PB7` as RX.

@@ -39,7 +39,7 @@
 //   reset                                    → software-reset the Daisy Seed
 //   setpin <pin> <0|1>                       → set GPIO pin high/low
 //
-// Effect names: distortion, bitcrusher, overdrive, chorus, tremolo, delay, compressor, lowpass
+// Effect names are provided dynamically by EffectRegistry through the info command.
 // Input names:  in1, in2, mix, lane0, lane1, lane2, lane3
 // Output names: out1, out2, both, none
 //

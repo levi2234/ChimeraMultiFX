@@ -16,7 +16,7 @@ const FALLBACK_INFO = {
   offline: true,
 };
 
-const FALLBACK_EFFECTS = ['compressor', 'eq', 'StrymonBluesky', 'delay'];
+const FALLBACK_EFFECTS = ['compressor', 'eq', 'chorus', 'tremolo'];
 
 function sameEffect(a, b) {
   return a && b && a.lane === b.lane && a.slot === b.slot;
