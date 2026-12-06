@@ -119,7 +119,9 @@ export function GridSystem({ lanes, metadata, onOpenEffect, quickEdit, selection
         x: event.clientX,
         y: event.clientY,
         dragging: false,
+        wasDraggable: node.draggable,
       };
+      node.draggable = false;
       node.setPointerCapture(event.pointerId);
     };
     const onPointerMove = (event) => {
@@ -142,6 +144,7 @@ export function GridSystem({ lanes, metadata, onOpenEffect, quickEdit, selection
         event.preventDefault();
       }
       drag.node.classList.remove('is-dragging');
+      drag.node.draggable = drag.wasDraggable;
       dragRef.current = null;
       clearOver();
     };

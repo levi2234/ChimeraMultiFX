@@ -22,6 +22,7 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected
     && footswitches.learning.slot === effect.slot;
   const assignmentLabel = assignedButtons.length ? `F${assignedButtons.join(',')}` : 'F+';
   const pressTimerRef = useRef(null);
+  const pressGestureRef = useRef(null);
   const longPressRef = useRef(false);
 
   useEffect(() => {
@@ -29,9 +30,9 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected
   }, [quickEdit]);
 
   const clearLongPress = () => {
-    if (!pressTimerRef.current) return;
-    window.clearTimeout(pressTimerRef.current);
+    if (pressTimerRef.current) window.clearTimeout(pressTimerRef.current);
     pressTimerRef.current = null;
+    pressGestureRef.current = null;
   };
 
   const startLongPress = (event) => {
@@ -39,11 +40,23 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected
     if (event.button !== undefined && event.button !== 0) return;
     clearLongPress();
     longPressRef.current = false;
+    pressGestureRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
     pressTimerRef.current = window.setTimeout(() => {
       pressTimerRef.current = null;
+      pressGestureRef.current = null;
       longPressRef.current = true;
       onQuickEdit?.(lane, effect.slot);
     }, 520);
+  };
+
+  const trackLongPress = (event) => {
+    const gesture = pressGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 12) clearLongPress();
   };
 
   const openEffect = (event) => {
@@ -65,11 +78,11 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected
         data-slot={effect.slot}
         draggable
         onClick={openEffect}
+        onContextMenu={(event) => event.preventDefault()}
         onPointerDown={startLongPress}
-        onPointerMove={clearLongPress}
+        onPointerMove={trackLongPress}
         onPointerUp={clearLongPress}
         onPointerCancel={clearLongPress}
-        onPointerLeave={clearLongPress}
         aria-label={`${effect.name}, lane ${lane + 1}, slot ${effect.slot + 1}`}
       >
         <span class="effect-glyph" aria-hidden="true"><EffectGlyph name={effect.name} /></span>

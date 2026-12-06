@@ -15,7 +15,7 @@
 .effect-position { display: flex; align-items: center; height: 100%; }
 .effect-node-wrap { position: relative; display: block; flex: 0 0 88px; width: 88px; height: 88px; }
 .effect-node-wrap.is-quick-editing { z-index: 35; }
-.effect-node { position: relative; display: grid; flex: 0 0 88px; grid-template-rows: 34px minmax(0, 1fr); width: 88px; height: 88px; place-items: center; gap: 2px; padding: 10px 6px 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #f5f2ed; box-shadow: 0 3px 7px #25252529; color: var(--ink); text-align: center; touch-action: none; transition: opacity .15s ease, transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.effect-node { position: relative; display: grid; flex: 0 0 88px; grid-template-rows: 34px minmax(0, 1fr); width: 88px; height: 88px; place-items: center; gap: 2px; padding: 10px 6px 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #f5f2ed; box-shadow: 0 3px 7px #25252529; color: var(--ink); text-align: center; touch-action: none; user-select: none; -webkit-touch-callout: none; transition: opacity .15s ease, transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
 .effect-node::before { position: absolute; top: 0; right: 0; left: 0; height: 3px; background: var(--effect-color); content: ''; }
 .effect-node:hover { border-color: color-mix(in srgb, var(--effect-color) 70%, var(--border)); box-shadow: 0 5px 12px #25252524; transform: translateY(-1px); }
 .effect-glyph { display: grid; color: var(--ink); font: 600 1.35rem/1 Georgia, serif; place-items: center; }
