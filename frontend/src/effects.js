@@ -1,4 +1,4 @@
-export const EFFECT_COLORS = {
+const EFFECT_COLORS = {
   distortion: '#e9857f',
   bitcrusher: '#d58d78',
   overdrive: '#df786f',
@@ -30,7 +30,7 @@ export const EFFECT_COLORS = {
   CryBabyMutron: '#c4a651',
 };
 
-export const EFFECT_GLYPHS = {
+const EFFECT_GLYPHS = {
   distortion: '∿',
   bitcrusher: '▥',
   overdrive: '⌁',
@@ -62,7 +62,7 @@ export const EFFECT_GLYPHS = {
   CryBabyMutron: '⤿',
 };
 
-export const EFFECT_LABELS = {
+const EFFECT_LABELS = {
   compressor: 'COMP',
   eq: 'EQ',
   StrymonBluesky: 'REVERB',
@@ -72,7 +72,7 @@ export const EFFECT_LABELS = {
   TCSubNUp: "TC Electronic Sub 'N' Up",
 };
 
-export const EFFECT_TYPES = [
+const EFFECT_TYPES = [
   { id: 'distortion', label: 'Distortion' },
   { id: 'modulation', label: 'Modulation' },
   { id: 'time', label: 'Time' },

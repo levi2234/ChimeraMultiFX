@@ -2,19 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { GridSystem } from './components/GridSystem.jsx';
 import { Header } from './components/Header.jsx';
 import { EffectLibrarySheet, ParameterSheet, RouteSheet, SettingsSheet } from './components/Sheets.jsx';
+import { useFootswitches } from './hooks/useFootswitches.js';
 import { CommandManager } from './protocol/CommandManager.js';
-import {
-  cancelFootswitchLearn,
-  getFootswitches,
-  startFootswitchLearn,
-  unassignFootswitch,
-} from './protocol/SystemApi.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 
 const FALLBACK_INFO = {
   sample_rate: null,
   max_lanes: 4,
-  max_slots: 8,
   effects: [],
   inputs: ['in1', 'in2', 'mix', 'lane0', 'lane1', 'lane2', 'lane3'],
   outputs: ['out1', 'out2', 'both', 'none'],
@@ -23,6 +17,10 @@ const FALLBACK_INFO = {
 };
 
 const FALLBACK_EFFECTS = ['compressor', 'eq', 'StrymonBluesky', 'delay'];
+
+function sameEffect(a, b) {
+  return a && b && a.lane === b.lane && a.slot === b.slot;
+}
 
 const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane) => ({
   lane,
@@ -44,7 +42,6 @@ export function AppController() {
   const [daisyOnline, setDaisyOnline] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [quickEdit, setQuickEdit] = useState(null);
-  const [footswitches, setFootswitches] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [uiPreferences, setUiPreferences] = useState(loadUiPreferences);
@@ -56,6 +53,12 @@ export function AppController() {
     setError(problem?.message || String(problem));
     window.setTimeout(() => setError(''), 3500);
   }, []);
+  const {
+    footswitches,
+    cancelLearning: cancelLearn,
+    startOrCancelLearning: learnFootswitch,
+    unassign: removeFootswitchAssignment,
+  } = useFootswitches(commands, showError);
 
   const refreshCpuUsage = useCallback(async () => {
     if (!info?.commands?.includes('cpu_usage')) return;
@@ -128,52 +131,9 @@ export function AppController() {
     } finally { setBusy(false); }
   }, [commands, mergeSlot, refresh, refreshLanes, showError]);
 
-  const sameEffect = useCallback((a, b) => a && b && a.lane === b.lane && a.slot === b.slot, []);
-
   const toggleQuickEdit = useCallback((lane, slot) => {
     setQuickEdit((current) => sameEffect(current, { lane, slot }) ? null : { lane, slot });
-  }, [sameEffect]);
-
-  const cancelLearn = useCallback(async () => {
-    if (!footswitches?.learning?.active) return;
-    setFootswitches((current) => ({ ...current, learning: { active: false, lane: -1, slot: -1 } }));
-    try { await cancelFootswitchLearn(); }
-    catch (problem) { showError(problem); }
-  }, [footswitches, showError]);
-
-  const learnFootswitch = useCallback(async (lane, slot) => {
-    const isSameTarget = footswitches?.learning?.active
-      && footswitches.learning.lane === lane
-      && footswitches.learning.slot === slot;
-    if (isSameTarget) {
-      await cancelLearn();
-      return;
-    }
-    setFootswitches((current) => ({ ...current, learning: { active: true, lane, slot } }));
-    try { await startFootswitchLearn(lane, slot); }
-    catch (problem) {
-      setFootswitches((current) => ({ ...current, learning: { active: false, lane: -1, slot: -1 } }));
-      showError(problem);
-    }
-  }, [cancelLearn, footswitches, showError]);
-
-  const removeFootswitchAssignment = useCallback(async (button, lane, slot) => {
-    const previous = footswitches;
-    setFootswitches((current) => ({
-      ...current,
-      assignments: current?.assignments?.filter((assignment) => !(assignment.button === button
-        && assignment.lane === lane && assignment.slot === slot)) || [],
-    }));
-    try { await unassignFootswitch(button, lane, slot); }
-    catch (problem) {
-      setFootswitches(previous);
-      showError(problem);
-    }
-  }, [footswitches, showError]);
-
-  useEffect(() => {
-    getFootswitches().then(setFootswitches).catch(showError);
-  }, [showError]);
+  }, []);
 
   useEffect(() => {
     if (!quickEdit) return;
@@ -238,10 +198,9 @@ export function AppController() {
   }, [initialize]);
 
   useEffect(() => {
-    if (!info) return undefined;
     const timer = window.setInterval(refreshCpuUsage, 2000);
     return () => window.clearInterval(timer);
-  }, [info, refreshCpuUsage]);
+  }, [refreshCpuUsage]);
 
   useEffect(() => commands.subscribe((bridgeEvent) => {
     if (bridgeEvent.type === 'slot_changed') {
@@ -255,42 +214,6 @@ export function AppController() {
         };
       }));
       setDaisyOnline(true);
-      return;
-    }
-    if (bridgeEvent.type === 'footswitch_assigned') {
-      setFootswitches((current) => {
-        const assignment = {
-          button: bridgeEvent.button,
-          lane: bridgeEvent.lane,
-          slot: bridgeEvent.slot,
-        };
-        const exists = current?.assignments?.some((candidate) => candidate.button === assignment.button
-          && candidate.lane === assignment.lane && candidate.slot === assignment.slot);
-        return {
-          ...current,
-          learning: { active: false, lane: -1, slot: -1 },
-          assignments: exists ? current.assignments : [...(current?.assignments || []), assignment],
-        };
-      });
-      return;
-    }
-    if (bridgeEvent.type === 'footswitch_unassigned') {
-      setFootswitches((current) => ({
-        ...current,
-        assignments: current?.assignments?.filter((assignment) => !(assignment.button === bridgeEvent.button
-          && assignment.lane === bridgeEvent.lane && assignment.slot === bridgeEvent.slot)) || [],
-      }));
-      return;
-    }
-    if (bridgeEvent.type === 'footswitch_learn_started') {
-      setFootswitches((current) => ({
-        ...current,
-        learning: { active: true, lane: bridgeEvent.lane, slot: bridgeEvent.slot },
-      }));
-      return;
-    }
-    if (bridgeEvent.type === 'footswitch_learn_cancelled') {
-      setFootswitches((current) => ({ ...current, learning: { active: false, lane: -1, slot: -1 } }));
     }
   }), [commands]);
 
@@ -360,28 +283,25 @@ export function AppController() {
         cpuUsage={cpuUsage}
         busy={busy}
         settingsOpen={sheet?.type === 'settings'}
-        onRefresh={info ? refresh : initialize}
+        onRefresh={refresh}
         onSettings={() => setSheet((current) => current?.type === 'settings' ? null : { type: 'settings' })}
       />
-      {info ? (
-        <GridSystem
-          lanes={lanes}
-          info={info}
-          metadata={metadata}
-          onOpenEffect={openEffect}
-          quickEdit={quickEdit}
-          selection={sheet?.type === 'parameter' ? sheet : null}
-          footswitches={footswitches}
-          onQuickEdit={toggleQuickEdit}
-          onQuickBypass={bypassEffect}
-          onQuickRemove={removeEffect}
-          onFootswitchLearn={learnFootswitch}
-          onFootswitchUnassign={removeFootswitchAssignment}
-          onAdd={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'library', lane })}
-          onRoute={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'route', lane })}
-          onMove={moveEffect}
-        />
-      ) : <div class="boot-state"><span class="spinner" />CONNECTING TO DSP</div>}
+      <GridSystem
+        lanes={lanes}
+        metadata={metadata}
+        onOpenEffect={openEffect}
+        quickEdit={quickEdit}
+        selection={sheet?.type === 'parameter' ? sheet : null}
+        footswitches={footswitches}
+        onQuickEdit={toggleQuickEdit}
+        onQuickBypass={bypassEffect}
+        onQuickRemove={removeEffect}
+        onFootswitchLearn={learnFootswitch}
+        onFootswitchUnassign={removeFootswitchAssignment}
+        onAdd={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'library', lane })}
+        onRoute={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'route', lane })}
+        onMove={moveEffect}
+      />
 
       {sheet?.type === 'settings' && (
         <SettingsSheet
@@ -399,7 +319,7 @@ export function AppController() {
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet?.type === 'library' && info && (
+      {sheet?.type === 'library' && (
         <EffectLibrarySheet
           lane={sheet.lane}
           effects={info.effects}
@@ -429,7 +349,7 @@ export function AppController() {
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet?.type === 'route' && routedLane && info && (
+      {sheet?.type === 'route' && routedLane && (
         <RouteSheet
           lane={routedLane}
           info={info}

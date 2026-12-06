@@ -37,11 +37,6 @@ export function getFootswitches() {
   return requestApi('/footswitches');
 }
 
-export function assignFootswitch(button, lane, slot) {
-  const parameters = new URLSearchParams({ button, lane, slot });
-  return requestApi(`/footswitches?${parameters}`, { method: 'POST' });
-}
-
 export function unassignFootswitch(button, lane, slot) {
   const parameters = new URLSearchParams({ button, lane, slot });
   return requestApi(`/footswitches?${parameters}`, { method: 'DELETE' });

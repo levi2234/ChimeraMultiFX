@@ -1,6 +1,6 @@
 const STORAGE_KEY = 'chimera.ui.preferences.v1';
 
-export const DEFAULT_UI_PREFERENCES = {
+const DEFAULT_UI_PREFERENCES = {
   theme: 'system',
   motion: 'system',
   density: 'comfortable',

@@ -183,21 +183,17 @@ export class CommandManager {
   statusLane(lane) { return this.json(`status lane ${lane}`); }
   statusSlot(lane, slot) { return this.json(`status slot ${lane} ${slot}`); }
   cpuUsage(options) { return this.send('cpu_usage', options).then(parseCpuUsage); }
-  effect(name) { return this.json(`effect ${name}`); }
   add(lane, effect) { return this.send(`add ${lane} ${effect}`); }
-  insert(lane, slot, effect) { return this.send(`insert ${lane} ${slot} ${effect}`); }
   remove(lane, slot) { return this.send(`remove ${lane} ${slot}`); }
   clear(lane) { return this.send(`clear ${lane}`); }
   move(fromLane, fromSlot, toLane, toSlot) { return this.send(`move ${fromLane} ${fromSlot} ${toLane} ${toSlot}`); }
-  swap(lane, slotA, slotB) { return this.send(`swap ${lane} ${slotA} ${slotB}`); }
   route(lane, input, output) { return this.send(`route ${lane} ${input} ${output}`); }
   set(lane, slot, parameter, value) { return this.send(`set ${lane} ${slot} ${parameter} ${value}`); }
-  get(lane, slot, parameter) { return this.send(`get ${lane} ${slot} ${parameter}`); }
   bypass(lane, slot, enabled) { return this.send(`bypass ${lane} ${slot} ${enabled ? 1 : 0}`); }
   level(lane, value) { return this.send(`level ${lane} ${value}`); }
 }
 
-export function parseProtocolJson(text) {
+function parseProtocolJson(text) {
   try { return JSON.parse(text); }
   catch {
     try { return JSON.parse(`{${text}}`); }
@@ -205,7 +201,7 @@ export function parseProtocolJson(text) {
   }
 }
 
-export function parseCpuUsage(text) {
+function parseCpuUsage(text) {
   const match = text.match(/CPU Usage:\s*([0-9]+(?:\.[0-9]+)?)%/i);
   if (!match) throw new Error(`Invalid CPU usage from Daisy: ${text.slice(0, 80)}`);
   return Number(match[1]);

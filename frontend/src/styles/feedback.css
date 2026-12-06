@@ -1,5 +1,4 @@
-.boot-state { display: grid; place-items: center; align-content: center; gap: 16px; color: var(--muted); font-size: .64rem; font-weight: 750; letter-spacing: .14em; }
-.spinner, .busy-indicator span { width: 30px; height: 30px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+.busy-indicator span { width: 30px; height: 30px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
 .busy-indicator { position: fixed; z-index: 150; top: 98px; right: 16px; display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: #faf9f5e8; box-shadow: 0 3px 10px #2525251a; }
 .busy-indicator span { width: 22px; height: 22px; }

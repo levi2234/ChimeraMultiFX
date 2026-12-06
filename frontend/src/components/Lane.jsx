@@ -18,16 +18,15 @@ function Endpoint({ side, value, lane, primary, onPress }) {
   );
 }
 
-export function Lane({ lane, info, metadata, onOpenEffect, quickEdit, selection, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign, onAdd, onRoute }) {
+export function Lane({ lane, metadata, onOpenEffect, quickEdit, selection, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign, onAdd, onRoute }) {
   const primary = lane.lane === 0;
-  const visibleEffects = lane.effects;
   return (
     <section class={`lane-row ${primary ? 'is-primary' : ''} ${lane.active ? 'is-active' : ''}`} aria-label={`Lane ${lane.lane + 1}`}>
       <Endpoint side="input" value={lane.input} lane={lane.lane} primary={primary} onPress={() => onRoute(lane.lane)} />
       <div class="chain-scroll">
         <div class="signal-line" aria-hidden="true" />
         <div class="chain-content">
-          {visibleEffects.map((effect, index) => (
+          {lane.effects.map((effect, index) => (
             <span class="effect-position" key={`${effect.name}-${effect.slot}`}>
               <DropZone lane={lane.lane} slot={index} />
               <EffectNode
