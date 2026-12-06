@@ -296,7 +296,7 @@ export function AppController() {
     setQuickEdit(null);
     setSheet({ type: 'parameter', lane, slot, effect });
     try {
-      const slotStatus = await commands.statusSlot(lane, slot);
+      const slotStatus = normalizeEffect(await commands.statusSlot(lane, slot));
       setSheet((current) => sameEffect(current, { lane, slot })
         ? { ...current, effect: slotStatus }
         : current);
