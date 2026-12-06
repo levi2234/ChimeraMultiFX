@@ -10,7 +10,12 @@
 #include "effects/modulation/Tremolo.h"
 #include "effects/modulation/MXRPhase90.h"
 #include "effects/modulation/BossBF2.h"
-#include "effects/modulation/TCSubNUp.h"
+#include "effects/modulation/SubNUp.h"
+#include "effects/time/BossDD3.h"
+#include "effects/time/CarbonCopy.h"
+#include "effects/time/HallReverb.h"
+#include "effects/time/PlateReverb.h"
+#include "effects/time/RoomReverb.h"
 #include "effects/dynamics/Compressor.h"
 #include "effects/dynamics/NoiseGate.h"
 #include "effects/filter/LowPass.h"
@@ -46,7 +51,12 @@ private:
             {"tremolo", EffectCategory::Modulation, &Instantiate<Tremolo>},
             {"mxr_phase90", EffectCategory::Modulation, &Instantiate<MXRPhase90>},
             {"boss_bf2", EffectCategory::Modulation, &Instantiate<BossBF2>},
-            {"TCSubNUp", EffectCategory::Modulation, &Instantiate<TCSubNUp>},
+            {"sub_n_up", EffectCategory::Modulation, &Instantiate<SubNUp>},
+            {"boss_dd3", EffectCategory::Time, &Instantiate<BossDD3>},
+            {"carbon_copy", EffectCategory::Time, &Instantiate<CarbonCopy>},
+            {"hall_reverb", EffectCategory::Time, &Instantiate<HallReverb>},
+            {"plate_reverb", EffectCategory::Time, &Instantiate<PlateReverb>},
+            {"room_reverb", EffectCategory::Time, &Instantiate<RoomReverb>},
             {"compressor", EffectCategory::Dynamics, &Instantiate<Compressor>},
             {"noisegate", EffectCategory::Dynamics, &Instantiate<NoiseGate>},
             {"lowpass", EffectCategory::Filter, &Instantiate<LowPass>},

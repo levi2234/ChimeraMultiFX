@@ -2,11 +2,17 @@
 #include "../include/effects/distortion/KlonCentaur.h"
 #include "../include/effects/distortion/BigMuffPi.h"
 #include "../include/effects/distortion/FulltoneOCD.h"
-#include "../include/effects/modulation/TCSubNUp.h"
+#include "../include/effects/time/HallReverb.h"
+#include "../include/effects/time/PlateReverb.h"
+#include "../include/effects/time/RoomReverb.h"
+#include "../include/effects/time/BossDD3.h"
+#include "../include/effects/time/CarbonCopy.h"
+#include "../include/effects/modulation/SubNUp.h"
 #include "../Router.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 static constexpr float SAMPLE_RATE = 48000.0f;
 static constexpr float PI = 3.14159265359f;
@@ -40,7 +46,8 @@ void CheckMetadataAndBypass(EffectType& effect) {
 	for (int index = 0; index < effect.GetParamCount(); index++) {
 		EffectParamInfo info;
 		assert(effect.GetParamInfo(index, info));
-		assert(info.min >= 0.0f && info.max <= 2.0f);
+		assert(std::isfinite(info.min) && std::isfinite(info.max));
+		assert(info.min <= info.max);
 		assert(info.default_value >= info.min && info.default_value <= info.max);
 	}
 	effect.SetEnabled(false);
@@ -193,30 +200,155 @@ void CheckDriveCharacter(const char* effect_name, const char* gain_name, bool as
 	CheckPluckDecay<EffectType>(gain_name);
 }
 
-void CheckOctaver() {
-	TCSubNUp effect;
+template <typename ReverbType>
+float CheckReverb(const char* name) {
+	ReverbType effect;
 	effect.Init(SAMPLE_RATE);
 	CheckMetadataAndBypass(effect);
-	effect.SetParam("dry", 0.0f);
-	effect.SetParam("up", 0.0f);
-	effect.SetParam("sub", 0.75f);
-	effect.SetParam("sub2", 0.0f);
-	effect.SetParam("mode", 1.0f);
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("mix", 1.0f);
+	for (int sample = 0; sample < 24000; ++sample) effect.Process(0.0f);
+
+	double early_energy = 0.0;
+	double late_energy = 0.0;
+	double mean = 0.0;
 	float peak = 0.0f;
-	float locked_energy = 0.0f;
-	float recovered_energy = 0.0f;
-	for (int sample = 0; sample < 120000; sample++) {
-		bool silence = sample >= 50000 && sample < 76000;
-		float input = silence ? 0.0f : 0.11f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE);
+	int first_wet_sample = -1;
+	for (int sample = 0; sample < 192000; ++sample) {
+		float output = effect.Process(sample == 0 ? 0.5f : 0.0f);
+		assert(std::isfinite(output));
+		if (first_wet_sample < 0 && fabsf(output) > 1.0e-4f) first_wet_sample = sample;
+		peak = fmaxf(peak, fabsf(output));
+		if (sample >= 12000 && sample < 48000) early_energy += output * output;
+		if (sample >= 144000 && sample < 192000) {
+			late_energy += output * output;
+			mean += output / 48000.0;
+		}
+	}
+	assert(first_wet_sample > 500);
+	assert(peak > 0.001f && peak < 1.0f);
+	assert(early_energy > 1.0e-5);
+	assert(late_energy < early_energy);
+	assert(fabs(mean) < 0.001);
+	float tail_ratio = static_cast<float>(late_energy / early_energy);
+	std::printf("%-14s late/early tail energy %.6f\n", name, tail_ratio);
+	return tail_ratio;
+}
+
+template <typename DelayType>
+void CheckDelay(const char* name, const char* feedback_name, bool has_modulation) {
+	DelayType effect;
+	effect.Init(SAMPLE_RATE);
+	CheckMetadataAndBypass(effect);
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("time", 0.100f);
+	effect.SetParam(feedback_name, 0.0f);
+	effect.SetParam("mix", 1.0f);
+	if (has_modulation) effect.SetParam("mod_depth", 0.0f);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
+
+	int first_wet_sample = -1;
+	for (int sample = 0; sample < 6000; ++sample) {
+		float output = effect.Process(sample == 0 ? 0.5f : 0.0f);
+		assert(std::isfinite(output));
+		if (first_wet_sample < 0 && fabsf(output) > 0.01f) first_wet_sample = sample;
+	}
+	std::printf("%-14s first repeat at %d samples\n", name, first_wet_sample);
+	assert(first_wet_sample >= 4798 && first_wet_sample <= 4802);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("time", 0.050f);
+	effect.SetParam(feedback_name, 0.72f);
+	effect.SetParam("mix", 1.0f);
+	if (has_modulation) effect.SetParam("mod_depth", 0.0f);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
+	float first_peak = 0.0f;
+	float second_peak = 0.0f;
+	for (int sample = 0; sample < 8000; ++sample) {
+		float output = effect.Process(sample == 0 ? 0.5f : 0.0f);
+		assert(std::isfinite(output));
+		assert(fabsf(output) < 2.0f);
+		if (sample >= 2350 && sample < 2500) first_peak = fmaxf(first_peak, fabsf(output));
+		if (sample >= 4700 && sample < 5000) second_peak = fmaxf(second_peak, fabsf(output));
+	}
+	assert(first_peak > 0.45f);
+	assert(second_peak > 0.01f && second_peak < first_peak);
+}
+
+template <typename DelayType>
+float MeasureSecondRepeatPeak(const char* feedback_name, bool has_modulation) {
+	DelayType effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("time", 0.050f);
+	effect.SetParam(feedback_name, 0.75f);
+	effect.SetParam("mix", 1.0f);
+	if (has_modulation) effect.SetParam("mod_depth", 0.0f);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
+	float peak = 0.0f;
+	for (int sample = 0; sample < 5200; ++sample) {
+		float input = sample == 0 ? 0.5f : 0.0f;
+		float output = effect.Process(input);
+		if (sample >= 4700) peak = fmaxf(peak, fabsf(output));
+	}
+	return peak;
+}
+
+float MeasureOctaveMagnitude(const char* voice, float frequency) {
+	SubNUp effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("dry", 0.0f);
+	effect.SetParam("up", strcmp(voice, "up") == 0 ? 1.0f : 0.0f);
+	effect.SetParam("sub", strcmp(voice, "sub") == 0 ? 1.0f : 0.0f);
+	effect.SetParam("sub2", strcmp(voice, "sub2") == 0 ? 1.0f : 0.0f);
+	constexpr int warmup_samples = 8192;
+	constexpr int measured_samples = 32768;
+	double cosine = 0.0;
+	double sine = 0.0;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		float input = 0.2f * sinf(2.0f * PI * 375.0f * sample / SAMPLE_RATE);
 		float output = effect.Process(input);
 		assert(std::isfinite(output));
-		peak = fmaxf(peak, fabsf(output));
-		if (sample >= 30000 && sample < 48000) locked_energy += output * output;
-		if (sample >= 92000 && sample < 110000) recovered_energy += output * output;
+		if (sample < warmup_samples) continue;
+		int measured = sample - warmup_samples;
+		cosine += output * cosf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine += output * sinf(2.0f * PI * frequency * measured / SAMPLE_RATE);
 	}
-	assert(peak < 2.0f);
-	assert(locked_energy > 1.0f);
-	assert(recovered_energy > 1.0f);
+	return 2.0f * hypotf(static_cast<float>(cosine), static_cast<float>(sine)) / measured_samples;
+}
+
+void CheckOctaver() {
+	SubNUp effect;
+	effect.Init(SAMPLE_RATE);
+	CheckMetadataAndBypass(effect);
+	float up = MeasureOctaveMagnitude("up", 750.0f);
+	float sub = MeasureOctaveMagnitude("sub", 187.5f);
+	float sub2 = MeasureOctaveMagnitude("sub2", 93.75f);
+	float original = MeasureOctaveMagnitude("up", 375.0f);
+	std::printf("Octaver magnitudes: up=%.4f sub=%.4f sub2=%.4f original leak=%.4f\n", up, sub, sub2, original);
+	assert(up > 0.03f && sub > 0.03f && sub2 > 0.02f);
+	assert(up > original * 2.0f);
+}
+
+float MeasureHallHighFrequencyTail(float damping) {
+	HallReverb effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("mix", 1.0f);
+	effect.SetParam("damping", damping);
+	for (int sample = 0; sample < 24000; ++sample) effect.Process(0.0f);
+
+	double high_frequency_energy = 0.0;
+	float previous = 0.0f;
+	for (int sample = 0; sample < 72000; ++sample) {
+		float input = sample < 4096 ? (sample & 1 ? 0.04f : -0.04f) : 0.0f;
+		float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= 24000) {
+			float difference = output - previous;
+			high_frequency_energy += difference * difference;
+		}
+		previous = output;
+	}
+	return static_cast<float>(high_frequency_energy);
 }
 
 int main() {
@@ -233,7 +365,27 @@ int main() {
 	CheckDriveCharacter<KlonCentaur>("KlonCentaur", "gain", true);
 	CheckDriveCharacter<BigMuffPi>("BigMuffPi", "sustain", false);
 	CheckDriveCharacter<FulltoneOCD>("FulltoneOCD", "drive", true);
+	float hall_tail = CheckReverb<HallReverb>("Hall Reverb");
+	float plate_tail = CheckReverb<PlateReverb>("Plate Reverb");
+	float room_tail = CheckReverb<RoomReverb>("Room Reverb");
+	assert(hall_tail > room_tail);
+	assert(plate_tail > room_tail);
+
+	float bright_hall_energy = MeasureHallHighFrequencyTail(0.0f);
+	float dark_hall_energy = MeasureHallHighFrequencyTail(1.0f);
+	std::printf("Hall damping HF energy: bright=%.8f dark=%.8f\n",
+	            bright_hall_energy,
+	            dark_hall_energy);
+	assert(dark_hall_energy < bright_hall_energy * 0.5f);
+
+	CheckDelay<BossDD3>("Boss DD-3", "feedback", false);
+	CheckDelay<CarbonCopy>("Carbon Copy", "regen", true);
+	float dd3_repeat_peak = MeasureSecondRepeatPeak<BossDD3>("feedback", false);
+	float carbon_repeat_peak = MeasureSecondRepeatPeak<CarbonCopy>("regen", true);
+	std::printf("Second repeat peaks: DD-3=%.5f Carbon Copy=%.5f\n", dd3_repeat_peak, carbon_repeat_peak);
+	assert(carbon_repeat_peak < dd3_repeat_peak * 0.75f);
 	CheckOctaver();
+
 	std::puts("DSP model smoke tests passed");
 	return 0;
 }
