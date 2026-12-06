@@ -2,6 +2,7 @@
 
 #include <LittleFS.h>
 #include <WiFi.h>
+#include "ButtonManager.h"
 #include "DaisyBridge.h"
 #include "StorageManager.h"
 
@@ -230,6 +231,40 @@ void handleDaisyReset() {
 	server->send(202, "text/plain", "daisy reset requested");
 }
 
+void handleFootswitchesGet() {
+	sendCorsHeaders();
+	server->sendHeader("Cache-Control", "no-store");
+	String response = "{\"available\":" + String(ButtonManager::available() ? "true" : "false")
+		+ ",\"address\":" + String(ButtonManager::address())
+		+ ",\"pressedMask\":" + String(ButtonManager::pressedMask())
+		+ ",\"rawPressedMask\":" + String(ButtonManager::rawPressedMask())
+		+ ",\"readErrors\":" + String(ButtonManager::readErrorCount()) + ",\"assignments\":[";
+	for (uint8_t button = 0; button < ButtonManager::ButtonCount; ++button) {
+		if (button) response += ',';
+		const ButtonManager::Assignment assignment = ButtonManager::assignment(button);
+		response += "{\"button\":" + String(button) + ",\"lane\":" + String(assignment.lane)
+			+ ",\"slot\":" + String(assignment.slot) + "}";
+	}
+	response += "]}";
+	server->send(200, "application/json", response);
+}
+
+void handleFootswitchesAssign() {
+	sendCorsHeaders();
+	if (!server->hasArg("button") || !server->hasArg("lane") || !server->hasArg("slot")) {
+		server->send(400, "application/json", "{\"error\":\"missing_assignment_parameter\"}");
+		return;
+	}
+	const int button = server->arg("button").toInt();
+	const int lane = server->arg("lane").toInt();
+	const int slot = server->arg("slot").toInt();
+	if (!ButtonManager::setAssignment(button, lane, slot)) {
+		server->send(400, "application/json", "{\"error\":\"invalid_assignment\"}");
+		return;
+	}
+	server->send(200, "application/json", "{\"saved\":true}");
+}
+
 void handleDaisyCommand() {
 	sendCorsHeaders();
 	if (!server->hasArg("cmd")) {
@@ -321,6 +356,9 @@ void setupRoutes(WebServer& routeServer, WebSocketsServer& socketServer) {
 	server->on("/api/v1/system/restart/daisy", HTTP_OPTIONS, handleOptions);
 	server->on("/api/v1/system/restart/esp32", HTTP_POST, handleEsp32RestartV1);
 	server->on("/api/v1/system/restart/esp32", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/footswitches", HTTP_GET, handleFootswitchesGet);
+	server->on("/api/v1/footswitches", HTTP_POST, handleFootswitchesAssign);
+	server->on("/api/v1/footswitches", HTTP_OPTIONS, handleOptions);
 	server->on("/api/bridge/pins", HTTP_GET, handleBridgePins);
 	server->on("/api/gpio/read", HTTP_GET, handleGpioRead);
 	server->on("/api/gpio/write", HTTP_GET, handleGpioWrite);
@@ -338,5 +376,12 @@ void processPendingActions() {
 	if (!esp32RestartPending || millis() - esp32RestartRequestedMs < Esp32RestartDelayMs) return;
 	esp32RestartPending = false;
 	ESP.restart();
+}
+
+void notifySlotChanged(uint8_t lane, uint8_t slot, bool enabled) {
+	if (!webSocket) return;
+	String event = "EVENT slot_changed " + String(lane) + " " + String(slot)
+		+ " " + String(enabled ? 1 : 0);
+	webSocket->broadcastTXT(event);
 }
 }

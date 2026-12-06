@@ -219,6 +219,20 @@ export function AppController() {
     return () => window.clearInterval(timer);
   }, [info, refreshCpuUsage]);
 
+  useEffect(() => commands.subscribe((bridgeEvent) => {
+    if (bridgeEvent.type !== 'slot_changed') return;
+    setLanes((current) => current.map((lane, laneIndex) => {
+      if (laneIndex !== bridgeEvent.lane) return lane;
+      return {
+        ...lane,
+        effects: lane.effects.map((effect) => effect.slot === bridgeEvent.slot
+          ? { ...effect, enabled: bridgeEvent.enabled }
+          : effect),
+      };
+    }));
+    setDaisyOnline(true);
+  }), [commands]);
+
   const openEffect = useCallback(async (lane, slot) => {
     if (info?.offline) return;
     const effect = lanes[lane]?.effects.find((candidate) => candidate.slot === slot);
@@ -312,6 +326,7 @@ export function AppController() {
           sampleRate={info?.sample_rate}
           cpuUsage={cpuUsage}
           uiPreferences={uiPreferences}
+          lanes={lanes}
           onUiPreference={(name, value) => setUiPreferences((current) => {
             const next = { ...current, [name]: value };
             saveUiPreferences(next);

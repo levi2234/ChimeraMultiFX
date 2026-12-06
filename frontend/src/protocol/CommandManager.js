@@ -37,6 +37,7 @@ export class CommandManager {
     this.pending = null;
     this.queue = Promise.resolve();
     this.active = false;
+    this.eventListeners = new Set();
   }
 
   connect() {
@@ -60,11 +61,25 @@ export class CommandManager {
         finish(true);
       };
       socket.onmessage = (event) => {
+        const message = String(event.data).trim();
+        if (message.startsWith('EVENT ')) {
+          const fields = message.split(/\s+/);
+          const bridgeEvent = fields[1] === 'slot_changed' && fields.length === 5
+            ? {
+                type: fields[1],
+                lane: Number(fields[2]),
+                slot: Number(fields[3]),
+                enabled: fields[4] === '1',
+              }
+            : { type: 'unknown', raw: message };
+          this.eventListeners.forEach((listener) => listener(bridgeEvent));
+          return;
+        }
         if (!this.pending) return;
         const pending = this.pending;
         this.pending = null;
         clearTimeout(pending.timer);
-        pending.resolve(String(event.data).trim());
+        pending.resolve(message);
       };
       socket.onerror = () => finish(false);
       socket.onclose = () => {
@@ -76,6 +91,11 @@ export class CommandManager {
         }
       };
     });
+  }
+
+  subscribe(listener) {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
   }
 
   send(command, options = {}) {

@@ -1,10 +1,10 @@
 const SYSTEM_REQUEST_TIMEOUT_MS = 3000;
 
-async function requestSystem(path, options = {}) {
+async function requestApi(path, options = {}) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), SYSTEM_REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(`/api/v1/system${path}`, {
+    const response = await fetch(`/api/v1${path}`, {
       cache: 'no-store',
       ...options,
       headers: { Accept: 'application/json', ...options.headers },
@@ -22,13 +22,22 @@ async function requestSystem(path, options = {}) {
 }
 
 export function getSystemStatus() {
-  return requestSystem('');
+  return requestApi('/system');
 }
 
 export function restartDaisy() {
-  return requestSystem('/restart/daisy', { method: 'POST' });
+  return requestApi('/system/restart/daisy', { method: 'POST' });
 }
 
 export function restartEsp32() {
-  return requestSystem('/restart/esp32', { method: 'POST' });
+  return requestApi('/system/restart/esp32', { method: 'POST' });
+}
+
+export function getFootswitches() {
+  return requestApi('/footswitches');
+}
+
+export function assignFootswitch(button, lane, slot) {
+  const parameters = new URLSearchParams({ button, lane, slot });
+  return requestApi(`/footswitches?${parameters}`, { method: 'POST' });
 }

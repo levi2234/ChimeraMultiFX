@@ -1,6 +1,27 @@
-# Standalone microSD tests
+# Standalone hardware tests
 
-These temporary firmware targets do not compile or modify either production application. Each test mounts its card, prints capacity and the root directory, writes and verifies `chimera_sd_test.txt`, deletes it, and reports `RESULT: PASS` or `RESULT: FAIL`.
+These temporary firmware targets do not compile or modify either production application.
+
+## ESP32 MCP23017 button test
+
+This test auto-detects one MCP23017 at address `0x20` through `0x27`, configures GPA0-GPA3 as inputs with internal pull-ups, debounces them, and prints press/release events. Connect each momentary switch between its GPA pin and GND. Power the MCP23017 from 3.3 V, share GND with the ESP32, and connect SDA to GPIO21 and SCL to GPIO22. Tie all MCP23017 address pins to a defined logic level; do not leave them floating.
+
+```powershell
+cd firmware\tests\esp32_mcp23017_buttons
+pio run -t upload
+pio device monitor -b 115200
+```
+
+Press ESP32 RESET after opening the monitor if the startup output is not visible. Restore production firmware afterward:
+
+```powershell
+cd ..\..\esp32
+pio run -t upload
+```
+
+## microSD tests
+
+Each microSD test mounts its card, prints capacity and the root directory, writes and verifies `chimera_sd_test.txt`, deletes it, and reports `RESULT: PASS` or `RESULT: FAIL`.
 
 Use a FAT32-formatted microSD card. Back up important card contents before testing.
 

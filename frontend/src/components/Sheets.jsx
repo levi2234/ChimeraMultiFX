@@ -1,7 +1,7 @@
 import { effectColor, effectGlyph, effectLabel, groupEffectsByType } from '../effects.js';
 import { ParameterKnob } from './ParameterKnob.jsx';
 import { useEffect, useState } from 'preact/hooks';
-import { getSystemStatus, restartDaisy, restartEsp32 } from '../protocol/SystemApi.js';
+import { assignFootswitch, getFootswitches, getSystemStatus, restartDaisy, restartEsp32 } from '../protocol/SystemApi.js';
 
 function Sheet({ title, eyebrow, onClose, children, className = '', style, actions = null }) {
   const layerClass = className.includes('cortex-library-sheet')
@@ -27,6 +27,7 @@ function SettingsCategoryIcon({ type }) {
     system: <><rect x="7" y="7" width="10" height="10" rx="2" /><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></>,
     maintenance: <><path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-3-3z" /></>,
     interface: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>,
+    footswitches: <><rect x="3" y="4" width="18" height="16" rx="4" /><circle cx="8" cy="12" r="2" /><circle cx="16" cy="12" r="2" /></>,
     storage: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7" /></>,
     about: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7h.01" /></>,
   };
@@ -92,6 +93,7 @@ export function SettingsSheet({
   sampleRate,
   cpuUsage,
   uiPreferences,
+  lanes,
   onUiPreference,
   onDaisyReconnect,
   onClose,
@@ -100,6 +102,8 @@ export function SettingsSheet({
   const [query, setQuery] = useState('');
   const [system, setSystem] = useState(null);
   const [systemError, setSystemError] = useState('');
+  const [footswitches, setFootswitches] = useState(null);
+  const [savingFootswitch, setSavingFootswitch] = useState(null);
   const [action, setAction] = useState('');
 
   const refreshSystem = async () => {
@@ -113,11 +117,34 @@ export function SettingsSheet({
     }
   };
 
+  const refreshFootswitches = async () => {
+    try {
+      setFootswitches(await getFootswitches());
+    } catch (problem) {
+      setSystemError(problem?.message || 'Footswitch settings unavailable');
+    }
+  };
+
   useEffect(() => {
     refreshSystem();
+    refreshFootswitches();
     const timer = window.setInterval(refreshSystem, 5000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const saveFootswitch = async (button, target) => {
+    const [lane, slot] = target === 'off' ? [-1, -1] : target.split(':').map(Number);
+    setSavingFootswitch(button);
+    setSystemError('');
+    try {
+      await assignFootswitch(button, lane, slot);
+      await refreshFootswitches();
+    } catch (problem) {
+      setSystemError(problem?.message || 'Could not save footswitch assignment');
+    } finally {
+      setSavingFootswitch(null);
+    }
+  };
 
   const confirmRestart = async (target) => {
     const isDaisy = target === 'daisy';
@@ -158,6 +185,11 @@ export function SettingsSheet({
   const esp32Sd = storage.esp32_sd || {};
   const daisySd = storage.daisy_sd || {};
   const wifi = system?.wifi || {};
+  const effectTargets = (lanes || []).flatMap((lane) => lane.effects.map((effect) => ({
+    value: `${lane.lane}:${effect.slot}`,
+    label: `Lane ${lane.lane + 1} · ${effectLabel(effect.name)} (${effect.enabled ? 'on' : 'bypassed'})`,
+  })));
+  const assignmentFor = (button) => footswitches?.assignments?.find((item) => item.button === button);
 
   const sections = [
     {
@@ -170,6 +202,33 @@ export function SettingsSheet({
         { icon: '⌁', title: 'Network', description: wifi.ip ? `IP ${wifi.ip}` : 'Controller network state', value: wifi.connected ? `${wifi.rssi_dbm} dBm` : 'Offline', status: wifi.connected ? 'CONNECTED' : 'CHECK' },
         { icon: '↔', title: 'Bridge health', description: `${bridge.commands ?? 0} commands · ${bridge.replies ?? 0} replies`, value: `${bridge.timeouts ?? 0} timeouts`, status: `${bridge.recoveries ?? 0} RECOVERIES` },
       ],
+    },
+    {
+      id: 'footswitches', icon: 'footswitches', title: 'Footswitches', description: 'Assign each MCP23017 button to toggle one effect',
+      settings: Array.from({ length: 4 }, (_, button) => {
+        const assigned = assignmentFor(button);
+        const selectedValue = assigned?.lane >= 0 && assigned?.slot >= 0 ? `${assigned.lane}:${assigned.slot}` : 'off';
+        const targetExists = selectedValue === 'off' || effectTargets.some((target) => target.value === selectedValue);
+        return {
+          icon: String(button + 1),
+          title: `Footswitch ${button + 1}`,
+          description: targetExists ? 'Press once to toggle the assigned effect on or bypassed' : 'The assigned effect slot no longer exists; choose a new target',
+          control: (
+            <select
+              aria-label={`Footswitch ${button + 1} assignment`}
+              value={selectedValue}
+              disabled={savingFootswitch !== null}
+              onChange={(event) => saveFootswitch(button, event.currentTarget.value)}
+            >
+              <option value="off">Unassigned</option>
+              {!targetExists && <option value={selectedValue}>Missing: lane {assigned.lane + 1}, slot {assigned.slot + 1}</option>}
+              {effectTargets.map((target) => <option value={target.value} key={target.value}>{target.label}</option>)}
+            </select>
+          ),
+          status: savingFootswitch === button ? 'SAVING…' : footswitches?.available ? `MCP23017 · 0x${Number(footswitches.address).toString(16).padStart(2, '0').toUpperCase()}` : 'HARDWARE OFFLINE',
+          disabled: !footswitches,
+        };
+      }),
     },
     {
       id: 'maintenance', icon: 'maintenance', title: 'Maintenance', description: 'Controlled device restart actions',
