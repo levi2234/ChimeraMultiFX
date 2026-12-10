@@ -5,7 +5,7 @@ function position(element) {
   return { lane: Number(element.dataset.lane), slot: Number(element.dataset.slot) };
 }
 
-export function GridSystem({ lanes, metadata, onOpenEffect, quickEdit, selection, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign, onAdd, onRoute, onMove }) {
+export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit, selection, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign, onAdd, onRoute, onMove }) {
   const rootRef = useRef(null);
   const dragRef = useRef(null);
   const overRef = useRef(null);
@@ -179,6 +179,7 @@ export function GridSystem({ lanes, metadata, onOpenEffect, quickEdit, selection
 
   const laneProps = {
     metadata,
+    telemetry,
     onOpenEffect,
     quickEdit,
     selection,

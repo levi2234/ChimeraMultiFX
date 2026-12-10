@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { GridSystem } from './components/GridSystem.jsx';
 import { Header } from './components/Header.jsx';
-import { EffectLibrarySheet, ParameterSheet, PresetSheet, RouteSheet, SettingsSheet } from './components/Sheets.jsx';
+import { EffectLibrarySheet, ParameterSheet, PresetSheet, RouteSheet, SettingsSheet, TunerSheet } from './components/Sheets.jsx';
 import { useFootswitches } from './hooks/useFootswitches.js';
 import { CommandManager } from './protocol/CommandManager.js';
 import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
 import { effectId } from './effects.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
+import { tunerKey } from './tuner.js';
 
 const FALLBACK_INFO = {
   sample_rate: null,
@@ -101,6 +102,7 @@ export function AppController() {
   const [cpuUsage, setCpuUsage] = useState(null);
   const [tempo, setTempo] = useState({ bpm: 120, ms_per_beat: 500, tap_count: 0 });
   const [metadata, setMetadata] = useState({});
+  const [telemetry, setTelemetry] = useState({});
   const [connection, setConnection] = useState('offline');
   const [daisyOnline, setDaisyOnline] = useState(false);
   const [sheet, setSheet] = useState(null);
@@ -114,6 +116,9 @@ export function AppController() {
   const commandRef = useRef(null);
   if (!commandRef.current) commandRef.current = new CommandManager(setConnection);
   const commands = commandRef.current;
+  const tunerTargets = useMemo(() => lanes.flatMap((lane) => lane.effects
+    .filter((effect) => effect.name === 'tuner' && effect.enabled)
+    .map((effect) => ({ lane: lane.lane, slot: effect.slot, key: tunerKey(lane.lane, effect.slot) }))), [lanes]);
 
   const showError = useCallback((problem) => {
     setError(problem?.message || String(problem));
@@ -274,6 +279,36 @@ export function AppController() {
     return () => window.clearInterval(timer);
   }, [refreshCpuUsage]);
 
+  useEffect(() => {
+    if (!info?.commands?.includes('telemetry') || tunerTargets.length === 0) {
+      setTelemetry({});
+      return undefined;
+    }
+    let cancelled = false;
+    const targetKeys = new Set(tunerTargets.map((target) => target.key));
+    setTelemetry((current) => Object.fromEntries(
+      Object.entries(current).filter(([key]) => targetKeys.has(key)),
+    ));
+    const poll = async () => {
+      for (const target of tunerTargets) {
+        try {
+          const snapshot = await commands.telemetry(target.lane, target.slot, { dropIfBusy: true });
+          if (!cancelled) setTelemetry((current) => ({ ...current, [target.key]: snapshot }));
+        } catch (problem) {
+          if (problem?.message !== 'Bridge busy' && !/invalid slot|telemetry unavailable/i.test(problem?.message || '')) {
+            if (!cancelled) setDaisyOnline(false);
+          }
+        }
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, sheet?.type === 'tuner' ? 80 : 250);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [commands, info, sheet?.type, tunerTargets]);
+
   useEffect(() => commands.subscribe((bridgeEvent) => {
     if (bridgeEvent.type === 'slot_changed') {
       setLanes((current) => current.map((lane, laneIndex) => {
@@ -294,7 +329,8 @@ export function AppController() {
     const effect = lanes[lane]?.effects.find((candidate) => candidate.slot === slot);
     if (!effect) return;
     setQuickEdit(null);
-    setSheet({ type: 'parameter', lane, slot, effect });
+    const type = effect.name === 'tuner' ? 'tuner' : 'parameter';
+    setSheet({ type, lane, slot, effect });
     try {
       const slotStatus = normalizeEffect(await commands.statusSlot(lane, slot));
       setSheet((current) => sameEffect(current, { lane, slot })
@@ -506,7 +542,7 @@ export function AppController() {
   }, [activePreset?.id, refreshPresetCatalog, showError]);
 
   const selectedEffect = useMemo(() => {
-    if (sheet?.type !== 'parameter') return null;
+    if (sheet?.type !== 'parameter' && sheet?.type !== 'tuner') return null;
     return lanes[sheet.lane]?.effects.find((effect) => effect.slot === sheet.slot) || sheet.effect || null;
   }, [lanes, sheet]);
   const routedLane = sheet?.type === 'route' ? lanes[sheet.lane] : null;
@@ -534,9 +570,10 @@ export function AppController() {
       <GridSystem
         lanes={lanes}
         metadata={metadata}
+        telemetry={telemetry}
         onOpenEffect={openEffect}
         quickEdit={quickEdit}
-        selection={sheet?.type === 'parameter' ? sheet : null}
+        selection={sheet?.type === 'parameter' || sheet?.type === 'tuner' ? sheet : null}
         footswitches={footswitches}
         onQuickEdit={toggleQuickEdit}
         onQuickBypass={bypassEffect}
@@ -614,6 +651,18 @@ export function AppController() {
             laneIndexes: [sheet.lane],
             closeSheet: true,
           })}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet?.type === 'tuner' && selectedEffect && (
+        <TunerSheet
+          selection={sheet}
+          effect={selectedEffect}
+          telemetry={telemetry[tunerKey(sheet.lane, sheet.slot)]}
+          onSet={(parameter, value) => mutate(
+            () => commands.set(sheet.lane, sheet.slot, parameter, Number(value).toPrecision(6)),
+            { slot: { lane: sheet.lane, slot: sheet.slot } },
+          )}
           onClose={() => setSheet(null)}
         />
       )}

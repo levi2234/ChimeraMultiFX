@@ -64,7 +64,7 @@
   .effect-glyph svg { width: 36px; height: 27px; }
   .drop-zone { flex-basis: 14px; width: 14px; }
   .add-node { flex-basis: 70px; width: 70px; height: 70px; }
-  .bottom-sheet:not(.settings-sheet):not(.cortex-library-sheet) { max-height: calc(100dvh - 18px); border-radius: 14px 14px 0 0; }
+  .bottom-sheet:not(.settings-sheet):not(.cortex-library-sheet):not(.tuner-sheet) { max-height: calc(100dvh - 18px); border-radius: 14px 14px 0 0; }
   .sheet-header { align-items: flex-start; gap: 10px; margin-bottom: 14px; }
   .sheet-header h2 { font-size: 1.25rem; }
   .sheet-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -93,6 +93,14 @@
   .clear-lane-zone { align-items: stretch; flex-direction: column; gap: 9px; }
   .clear-lane { width: 100%; min-height: 44px; }
   .busy-indicator { top: 70px; right: 10px; }
+  .tuner-sheet { padding-inline: 16px; }
+  .tuner-workspace { grid-template-rows: minmax(110px, .75fr) minmax(150px, 1fr) auto; }
+  .tuner-note { font-size: clamp(4.5rem, 17vh, 7rem); }
+  .tuner-frequency { margin-top: 14px; }
+  .tuner-meter { width: 94vw; height: 130px; }
+  .tuner-controls { width: 100%; align-items: stretch; flex-direction: column; gap: 14px; }
+  .tuner-mode { width: 100%; }
+  .tuner-reference { justify-items: center; }
 }
 
 @media (max-width: 360px) {
@@ -117,6 +125,15 @@
   .endpoint { height: 78px; margin-block: 12px; }
   .signal-line { top: 51px; }
   .bottom-sheet { max-height: 94dvh; }
+  .tuner-sheet { max-height: none; padding-block: 10px; }
+  .tuner-sheet .sheet-header h2 { font-size: 1.1rem; }
+  .tuner-workspace { grid-template-columns: .7fr 1.5fr .8fr; grid-template-rows: 1fr; gap: 24px; }
+  .tuner-readout { align-self: center; }
+  .tuner-note { font-size: 5rem; }
+  .tuner-meter { width: 100%; }
+  .tuner-controls { width: 100%; align-items: stretch; flex-direction: column; }
+  .tuner-mode { width: 100%; }
+  .tuner-reference { justify-items: center; }
 }
 
 :root[data-theme="dark"] :is(.header-status, .mode-label, .settings-action, .endpoint, .effect-node),

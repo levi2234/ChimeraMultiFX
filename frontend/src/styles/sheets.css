@@ -15,3 +15,38 @@
 .sheet-actions .active-action { border-color: color-mix(in srgb, var(--effect-color) 55%, var(--border)); background: color-mix(in srgb, var(--effect-color) 13%, var(--surface)); }
 .sheet-actions .danger-action, .danger-action { border-color: #d8aaa6 !important; color: #9f4d49; background: #fcf4f1 !important; }
 
+.tuner-sheet { display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; max-height: none; padding: max(18px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); overflow: hidden; background: #111412; color: #f3f1e9; }
+.tuner-sheet .sheet-header { margin-bottom: 0; }
+.tuner-sheet .sheet-header small { color: #8b918c; }
+.tuner-done { min-height: 42px; padding: 0 16px; border: 1px solid #454b47; border-radius: 6px; background: #202521; color: #f3f1e9; font-size: .62rem; font-weight: 800; letter-spacing: .08em; }
+.tuner-workspace { display: grid; grid-template-rows: minmax(120px, .8fr) minmax(170px, 1fr) auto; min-height: 0; align-items: center; }
+.tuner-readout { display: grid; align-self: end; justify-items: center; }
+.tuner-note { color: #777e79; font: 650 clamp(5rem, 14vh, 9rem)/.8 Georgia, serif; transition: color .15s ease; }
+.tuner-note small { margin-left: 5px; color: #777e79; font: 650 .24em/1 inherit; }
+.has-pitch .tuner-note { color: #f3f1e9; }
+.is-in-tune .tuner-note { color: #64d6a9; }
+.tuner-frequency { display: flex; min-height: 24px; margin-top: 20px; align-items: center; gap: 12px; color: #9ba29d; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.tuner-frequency small { padding-left: 12px; border-left: 1px solid #454b47; color: #64d6a9; font-size: .55rem; letter-spacing: .1em; }
+.tuner-meter { position: relative; width: min(860px, 88vw); height: 150px; margin: 0 auto; }
+.tuner-scale { position: absolute; top: 52px; right: 0; left: 0; height: 1px; background: #4e5550; }
+.tuner-scale span { position: absolute; top: -13px; display: grid; justify-items: center; transform: translateX(-50%); }
+.tuner-scale i { width: 1px; height: 27px; background: #6d746f; }
+.tuner-scale b { margin-top: 8px; color: #7f8781; font-size: .58rem; font-weight: 650; }
+.tuner-scale .is-center i { width: 2px; height: 34px; margin-top: -3px; background: #64d6a9; }
+.tuner-needle { position: absolute; top: 20px; width: 3px; height: 66px; border-radius: 2px; background: #efca54; box-shadow: 0 0 16px #efca5466; transform: translateX(-50%); transition: left .12s ease-out, background .12s ease; }
+.is-in-tune .tuner-needle { background: #64d6a9; box-shadow: 0 0 18px #64d6a988; }
+.tuner-meter output { position: absolute; right: 0; bottom: 4px; left: 0; color: #d8d8d1; font: 650 1rem/1 Georgia, serif; text-align: center; }
+.tuner-controls { display: flex; align-items: center; justify-content: space-between; gap: 22px; width: min(860px, 88vw); margin: 0 auto; padding-top: 18px; border-top: 1px solid #333834; }
+.tuner-mode { display: grid; grid-template-columns: 1fr 1fr; width: 220px; border: 1px solid #454b47; border-radius: 7px; overflow: hidden; }
+.tuner-mode button { min-height: 48px; background: #202521; color: #9ba29d; font-size: .64rem; font-weight: 800; letter-spacing: .08em; }
+.tuner-mode button + button { border-left: 1px solid #454b47; }
+.tuner-mode button.is-selected { background: #e8e4d9; color: #171a18; }
+.tuner-reference { display: grid; gap: 7px; justify-items: end; }
+.tuner-reference > span { color: #8b918c; font-size: .52rem; font-weight: 800; letter-spacing: .12em; }
+.tuner-reference > div { display: grid; grid-template-columns: 42px 92px 42px; align-items: center; }
+.tuner-reference button { width: 42px; height: 42px; border: 1px solid #454b47; background: #202521; color: #f3f1e9; font-size: 1.25rem; }
+.tuner-reference button:first-child { border-radius: 7px 0 0 7px; }
+.tuner-reference button:last-child { border-radius: 0 7px 7px 0; }
+.tuner-reference output { height: 42px; padding-top: 11px; border-block: 1px solid #454b47; color: #f3f1e9; font: 650 1rem/1 Georgia, serif; text-align: center; }
+.tuner-reference output small { color: #8b918c; font: 650 .55rem/1 inherit; }
+

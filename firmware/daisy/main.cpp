@@ -84,6 +84,7 @@ int main(void) {
     hw.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     float sr = hw.AudioSampleRate();
     tempo.Init(sr);
+    router.lanes[0].input = InputSource::In_2;
 
     DaisyStorage::Init();
 

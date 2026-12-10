@@ -32,6 +32,7 @@
 //   route <lane> <input> <output>            → set lane I/O
 //   level <lane> <value>                     → set lane level
 //   params <lane> <slot>                     → list effect's param names
+//   telemetry <lane> <slot>                  → read effect live telemetry
 //   status                                   → full router state as JSON
 //   info                                     → system capabilities as JSON
 //   effect <effect>                          → effect parameter metadata as JSON
@@ -156,6 +157,16 @@ public:
 
     void BeginAudioCallback(size_t samples) {
         if (samples == 0 || sample_rate_ <= 0.0f) return;
+        const uint32_t now = daisy::System::GetNow();
+        if (audio_rate_window_started_ms_ == 0) audio_rate_window_started_ms_ = now;
+        audio_rate_window_samples_ += static_cast<uint32_t>(samples);
+        const uint32_t elapsed_ms = now - audio_rate_window_started_ms_;
+        if (elapsed_ms >= 1000) {
+            audio_rate_hz_hundredths_ = static_cast<uint32_t>(
+                static_cast<uint64_t>(audio_rate_window_samples_) * 100000u / elapsed_ms);
+            audio_rate_window_samples_ = 0;
+            audio_rate_window_started_ms_ = now;
+        }
         if (!cpu_load_meter_initialized_) {
             cpu_load_meter_.Init(sample_rate_, static_cast<int>(samples));
             cpu_load_meter_initialized_ = true;
@@ -210,6 +221,9 @@ private:
     uint32_t framing_error_count_ = 0;
     volatile bool dfu_requested_ = false;
     volatile uint32_t audio_cpu_usage_hundredths_ = 0;
+    volatile uint32_t audio_rate_hz_hundredths_ = 0;
+    uint32_t audio_rate_window_started_ms_ = 0;
+    uint32_t audio_rate_window_samples_ = 0;
     uint8_t usb_rx_queue_[USB_RX_QUEUE_LEN] = {};
     volatile uint16_t usb_rx_head_ = 0;
     volatile uint16_t usb_rx_tail_ = 0;
@@ -286,6 +300,7 @@ private:
         else if (strcmp(tokens[0], "clear") == 0)  CmdClear(tokens, n);
         else if (strcmp(tokens[0], "route") == 0)  CmdRoute(tokens, n);
         else if (strcmp(tokens[0], "level") == 0)  CmdLevel(tokens, n);        else if (strcmp(tokens[0], "params") == 0) CmdParams(tokens, n);
+        else if (strcmp(tokens[0], "telemetry") == 0) CmdTelemetry(tokens, n);
         else if (strcmp(tokens[0], "status") == 0) CmdStatus(tokens, n);
         else if (strcmp(tokens[0], "info") == 0)   CmdInfo();
         else if (strcmp(tokens[0], "effect") == 0) CmdEffectInfo(tokens, n);
@@ -296,6 +311,7 @@ private:
         else if (strcmp(tokens[0], "setpin") == 0)  CmdSetPin(tokens, n);
         else if (strcmp(tokens[0], "getpin") == 0)  CmdGetPin(tokens, n);
         else if (strcmp(tokens[0], "cpu_usage") == 0)  CmdCpuUsage();
+        else if (strcmp(tokens[0], "audio_rate") == 0) CmdAudioRate();
         else if (strcmp(tokens[0], "tempo") == 0) CmdTempo(tokens, n);
         else if (strcmp(tokens[0], "storage") == 0) CmdStorage(tokens, n);
         else if (strcmp(tokens[0], "reset") == 0)  CmdReset();
@@ -461,6 +477,36 @@ private:
         Reply("PARAMS [%s] %s\n", fx->GetName(), fx->GetParamList());
     }
 
+    // ─── telemetry <lane> <slot> ────────────────────────────────────────────
+    void CmdTelemetry(char** t, int n) {
+        if (n < 3) { Reply("ERR usage: telemetry <lane> <slot>\n"); return; }
+        int lane = atoi(t[1]);
+        int slot = atoi(t[2]);
+        if (!ValidLane(lane) || !ValidSlot(lane, slot)) return;
+
+        EffectTelemetry telemetry;
+        bool available = false;
+        {
+            daisy::ScopedIrqBlocker block;
+            available = router_->lanes[lane].slots[slot]->GetTelemetry(telemetry);
+        }
+        if (!available) { Reply("ERR telemetry unavailable\n"); return; }
+
+        int pos = 0;
+        Append(json_buf_, JSON_BUF_LEN, pos,
+               "{\"lane\":%d,\"slot\":%d,\"valid\":%s,\"note\":%d,\"frequency\":",
+               lane, slot, telemetry.valid ? "true" : "false", telemetry.note);
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, telemetry.frequency_hz, 3);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"cents\":");
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, telemetry.cents, 2);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"confidence\":");
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, telemetry.confidence, 3);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"input_rms\":");
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, telemetry.input_rms, 6);
+        Append(json_buf_, JSON_BUF_LEN, pos, "}\n");
+        SendBuffer(json_buf_, pos);
+    }
+
     // ─── bypass <lane> <slot> <0|1> ─────────────────────────────────────────
     void CmdBypass(char** t, int n) {
         if (n < 4) { Reply("ERR usage: bypass <lane> <slot> <0|1>\n"); return; }
@@ -612,7 +658,7 @@ private:
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"outputs\":[\"out1\",\"out2\",\"both\",\"none\"],");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
+             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);
     }
 
@@ -654,6 +700,12 @@ private:
     void CmdCpuUsage() {
         const uint32_t usage = audio_cpu_usage_hundredths_;
         Reply("CPU Usage: %u.%02u%%\n", usage / 100, usage % 100);
+    }
+
+    void CmdAudioRate() {
+        const uint32_t rate = audio_rate_hz_hundredths_;
+        Reply("Audio Rate: %u.%02u Hz (configured %.0f Hz)\n",
+              rate / 100, rate % 100, sample_rate_);
     }
 
     void CmdTempo(char** t, int n) {

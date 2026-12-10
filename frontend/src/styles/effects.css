@@ -22,6 +22,12 @@
 .effect-glyph svg { width: 40px; height: 30px; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.2; }
 .effect-label { display: -webkit-box; width: 100%; overflow: hidden; color: var(--ink); font-size: .56rem; font-weight: 760; line-height: 1.15; letter-spacing: .04em; text-align: center; text-overflow: ellipsis; text-transform: uppercase; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .effect-category { display: none; }
+.effect-node.is-tuner { grid-template-rows: 1fr; padding: 8px 6px 12px; }
+.tuner-tile { display: grid; align-content: center; justify-items: center; gap: 2px; width: 100%; }
+.tuner-tile-note { font: 650 1.75rem/1 Georgia, serif; }
+.tuner-tile-note small { margin-left: 1px; color: var(--muted); font: 700 .55rem/1 inherit; }
+.tuner-tile-cents { color: var(--muted); font-size: .46rem; font-weight: 800; letter-spacing: .08em; }
+.effect-node.has-tuner-lock .tuner-tile-cents { color: var(--effect-color); }
 .effect-led { position: absolute; bottom: 7px; left: 50%; width: 26px; height: 4px; border-radius: 4px; background: var(--effect-color); transform: translateX(-50%); }
 .effect-node.is-bypassed { border-style: dashed; opacity: .56; filter: saturate(.35); }
 .effect-node.is-bypassed::after { position: absolute; top: 7px; right: 7px; color: var(--muted); content: 'BYP'; font-size: .4rem; font-weight: 800; letter-spacing: .08em; }

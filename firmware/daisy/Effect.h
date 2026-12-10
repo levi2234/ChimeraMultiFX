@@ -24,6 +24,15 @@ struct EffectParamInfo {
     const char* options;
 };
 
+struct EffectTelemetry {
+    bool valid = false;
+    int note = 0;
+    float frequency_hz = 0.0f;
+    float cents = 0.0f;
+    float confidence = 0.0f;
+    float input_rms = 0.0f;
+};
+
 // Base class for all ChimeraMultiFX effects.
 // Each effect implements Init() and Process() and can be hot-swapped at runtime.
 class Effect {
@@ -38,6 +47,9 @@ public:
 
     // Optional system-tempo notification. Effects that do not sync remain unchanged.
     virtual void SetTempo(float bpm, bool restart_phase) { (void)bpm; (void)restart_phase; }
+
+    // Optional live measurement snapshot for analyzers and meters.
+    virtual bool GetTelemetry(EffectTelemetry& telemetry) const { (void)telemetry; return false; }
 
     // Friendly name for display/debug purposes.
     virtual const char* GetName() const = 0;

@@ -10,6 +10,7 @@
 #include "../include/effects/time/CarbonCopy.h"
 #include "../include/effects/modulation/SubNUp.h"
 #include "../include/effects/modulation/KillSwitch.h"
+#include "../include/effects/dynamics/Tuner.h"
 #include "../include/effects/filter/QTron.h"
 #include "../include/core/TempoClock.h"
 #include "../include/core/EffectRegistry.h"
@@ -695,6 +696,226 @@ void CheckKillSwitch() {
 	delete registered;
 }
 
+EffectTelemetry FeedTuner(Tuner& effect, float frequency, int sample_count, float amplitude = 0.1f) {
+	for (int sample = 0; sample < sample_count; ++sample) {
+		const float input = amplitude * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		effect.Process(input);
+	}
+	EffectTelemetry telemetry;
+	assert(effect.GetTelemetry(telemetry));
+	return telemetry;
+}
+
+EffectTelemetry FeedGuitarTuner(Tuner& effect, float frequency, int sample_count) {
+	for (int sample = 0; sample < sample_count; ++sample) {
+		const float phase = 2.0f * PI * frequency * sample / SAMPLE_RATE;
+		const float input = 0.025f * sinf(phase)
+		                  + 0.100f * sinf(2.0f * phase + 0.2f)
+		                  + 0.055f * sinf(3.0f * phase - 0.3f)
+		                  + 0.025f * sinf(4.0f * phase + 0.5f);
+		effect.Process(input);
+	}
+	EffectTelemetry telemetry;
+	assert(effect.GetTelemetry(telemetry));
+	return telemetry;
+}
+
+int MeasureTunerAcquisition(Tuner& effect, float frequency, int sample_limit) {
+	for (int sample = 0; sample < sample_limit; ++sample) {
+		const float input = 0.1f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		effect.Process(input);
+		EffectTelemetry telemetry;
+		effect.GetTelemetry(telemetry);
+		if (telemetry.valid) return sample + 1;
+	}
+	return -1;
+}
+
+void CheckTuner() {
+	Tuner effect;
+	effect.Init(SAMPLE_RATE);
+	EffectTelemetry telemetry = FeedTuner(effect, 440.0f, 14000);
+	std::printf("Tuner A4: valid=%d note=%d frequency=%.3f cents=%.2f confidence=%.3f\n",
+	            telemetry.valid, telemetry.note, telemetry.frequency_hz, telemetry.cents, telemetry.confidence);
+	assert(telemetry.valid);
+	assert(telemetry.note == 69);
+	assert(fabsf(telemetry.cents) < 2.0f);
+	assert(telemetry.confidence > 0.8f);
+	assert(effect.Process(0.25f) == 0.0f);
+
+	effect.Init(SAMPLE_RATE);
+	telemetry = FeedTuner(effect, 82.4069f, 18000);
+	assert(telemetry.valid);
+	assert(telemetry.note == 40);
+	assert(fabsf(telemetry.cents) < 2.0f);
+
+	Tuner hum_effect;
+	hum_effect.Init(SAMPLE_RATE);
+	for (int sample = 0; sample < 48000; ++sample) {
+		const float target_phase = 2.0f * PI * 110.0f * sample / SAMPLE_RATE;
+		const float hum_phase = 2.0f * PI * 60.0f * sample / SAMPLE_RATE;
+		const float input = 0.025f * sinf(target_phase)
+		                  + 0.018f * sinf(2.0f * target_phase + 0.2f)
+		                  + 0.040f * sinf(hum_phase);
+		hum_effect.Process(input);
+	}
+	hum_effect.GetTelemetry(telemetry);
+	const float hum_error_cents = 1200.0f * log2f(telemetry.frequency_hz / 110.0f);
+	std::printf("Tuner hum-contaminated A2: measured=%.3f error=%.2f cents confidence=%.3f\n",
+	            telemetry.frequency_hz, hum_error_cents, telemetry.confidence);
+	assert(telemetry.valid);
+	assert(telemetry.note == 45);
+	assert(fabsf(hum_error_cents) < 3.0f);
+
+	effect.Init(SAMPLE_RATE);
+	telemetry = FeedTuner(effect, 110.0f, 18000, 0.002f);
+	assert(telemetry.valid);
+	assert(telemetry.note == 45);
+	assert(fabsf(telemetry.cents) < 2.0f);
+
+	Tuner idle_interference_effect;
+	idle_interference_effect.Init(SAMPLE_RATE);
+	telemetry = FeedTuner(idle_interference_effect, 114.0f, 18000, 0.0012f);
+	assert(!telemetry.valid);
+
+	Tuner live_level_effect;
+	live_level_effect.Init(SAMPLE_RATE);
+	unsigned int live_noise_state = 0x2468aceu;
+	for (int sample = 0; sample < 48000; ++sample) {
+		live_noise_state = live_noise_state * 1664525u + 1013904223u;
+		const float noise = (static_cast<float>((live_noise_state >> 8) & 0xffffu) / 32767.5f - 1.0f) * 0.010f;
+		const float input = 0.012f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE) + noise;
+		live_level_effect.Process(input);
+	}
+	live_level_effect.GetTelemetry(telemetry);
+	std::printf("Tuner live-level noisy A2: valid=%d frequency=%.3f confidence=%.3f\n",
+	            telemetry.valid, telemetry.frequency_hz, telemetry.confidence);
+	assert(telemetry.valid);
+	assert(telemetry.note == 45);
+	assert(fabsf(telemetry.cents) < 15.0f);
+	assert(telemetry.confidence < 0.9f);
+
+	const float guitar_frequencies[] = {75.0f, 82.4069f, 110.0f, 146.8324f,
+	                                    196.0f, 246.9417f, 329.6276f, 500.0f};
+	for (float frequency : guitar_frequencies) {
+		Tuner sweep_effect;
+		sweep_effect.Init(SAMPLE_RATE);
+		telemetry = FeedTuner(sweep_effect, frequency, 18000);
+		const float error_cents = 1200.0f * log2f(telemetry.frequency_hz / frequency);
+		std::printf("Tuner sweep %.3f Hz: measured=%.3f error=%.2f cents confidence=%.3f\n",
+		            frequency, telemetry.frequency_hz, error_cents, telemetry.confidence);
+		assert(telemetry.valid);
+		assert(fabsf(error_cents) < 1.0f);
+	}
+
+	Tuner guitar_effect;
+	guitar_effect.Init(SAMPLE_RATE);
+	telemetry = FeedGuitarTuner(guitar_effect, 110.0f, 18000);
+	const float guitar_error_cents = 1200.0f * log2f(telemetry.frequency_hz / 110.0f);
+	std::printf("Tuner harmonic A2: measured=%.3f error=%.2f cents confidence=%.3f\n",
+	            telemetry.frequency_hz, guitar_error_cents, telemetry.confidence);
+	assert(telemetry.valid);
+	assert(telemetry.note == 45);
+	assert(fabsf(guitar_error_cents) < 2.0f);
+
+	Tuner decaying_effect;
+	decaying_effect.Init(SAMPLE_RATE);
+	for (int sample = 0; sample < 30000; ++sample) {
+		const float phase = 2.0f * PI * 110.0f * sample / SAMPLE_RATE;
+		const float envelope = expf(-static_cast<float>(sample) / (0.45f * SAMPLE_RATE));
+		const float input = envelope * (0.060f * sinf(phase)
+		                                  + 0.100f * sinf(2.0f * phase + 0.2f)
+		                                  + 0.055f * sinf(3.0f * phase - 0.3f));
+		decaying_effect.Process(input);
+	}
+	decaying_effect.GetTelemetry(telemetry);
+	const float decaying_error_cents = 1200.0f * log2f(telemetry.frequency_hz / 110.0f);
+	std::printf("Tuner decaying A2: measured=%.3f error=%.2f cents confidence=%.3f\n",
+	            telemetry.frequency_hz, decaying_error_cents, telemetry.confidence);
+	assert(telemetry.valid);
+	assert(fabsf(decaying_error_cents) < 2.0f);
+
+	Tuner noisy_effect;
+	noisy_effect.Init(SAMPLE_RATE);
+	unsigned int noise_state = 0x13579bdu;
+	float minimum_cents = 1000.0f;
+	float maximum_cents = -1000.0f;
+	int noisy_readings = 0;
+	for (int sample = 0; sample < 48000; ++sample) {
+		noise_state = noise_state * 1664525u + 1013904223u;
+		const float noise = (static_cast<float>((noise_state >> 8) & 0xffffu) / 32767.5f - 1.0f) * 0.020f;
+		const float phase = 2.0f * PI * 110.0f * sample / SAMPLE_RATE;
+		const float input = 0.060f * sinf(phase)
+		                  + 0.035f * sinf(2.0f * phase + 0.2f)
+		                  + 0.018f * sinf(3.0f * phase - 0.3f)
+		                  + 0.010f * sinf(2.0f * PI * 60.0f * sample / SAMPLE_RATE)
+		                  + noise;
+		noisy_effect.Process(input);
+		if (sample > 10000 && (sample % 1024) == 1023) {
+			noisy_effect.GetTelemetry(telemetry);
+			if (telemetry.valid) {
+				if (telemetry.cents < minimum_cents) minimum_cents = telemetry.cents;
+				if (telemetry.cents > maximum_cents) maximum_cents = telemetry.cents;
+				++noisy_readings;
+			}
+		}
+	}
+	noisy_effect.GetTelemetry(telemetry);
+	const float noisy_error_cents = 1200.0f * log2f(telemetry.frequency_hz / 110.0f);
+	std::printf("Tuner noisy A2: measured=%.3f error=%.2f spread=%.2f cents confidence=%.3f\n",
+	            telemetry.frequency_hz, noisy_error_cents, maximum_cents - minimum_cents, telemetry.confidence);
+	assert(noisy_readings > 20);
+	assert(telemetry.valid);
+	assert(telemetry.note == 45);
+	assert(fabsf(noisy_error_cents) < 3.0f);
+	assert(maximum_cents - minimum_cents < 4.0f);
+
+	Tuner harmonic_burst_effect;
+	harmonic_burst_effect.Init(SAMPLE_RATE);
+	telemetry = FeedTuner(harmonic_burst_effect, 110.0f, 18000);
+	assert(telemetry.valid);
+	assert(telemetry.note == 45);
+	telemetry = FeedTuner(harmonic_burst_effect, 220.0f, 5000);
+	std::printf("Tuner brief octave burst: note=%d frequency=%.3f cents=%.2f\n",
+	            telemetry.note, telemetry.frequency_hz, telemetry.cents);
+	assert(telemetry.valid);
+	assert(telemetry.note == 45);
+	assert(fabsf(telemetry.cents) < 3.0f);
+	telemetry = FeedTuner(harmonic_burst_effect, 220.0f, 16000);
+	std::printf("Tuner sustained octave change: note=%d frequency=%.3f cents=%.2f\n",
+	            telemetry.note, telemetry.frequency_hz, telemetry.cents);
+	assert(telemetry.valid);
+	assert(telemetry.note == 57);
+	assert(fabsf(telemetry.cents) < 3.0f);
+
+	Tuner acquisition_effect;
+	acquisition_effect.Init(SAMPLE_RATE);
+	const int acquisition_samples = MeasureTunerAcquisition(acquisition_effect, 110.0f, 10000);
+	std::printf("Tuner acquisition: %d samples (%.1f ms)\n",
+	            acquisition_samples, 1000.0f * acquisition_samples / SAMPLE_RATE);
+	assert(acquisition_samples >= 6000);
+	assert(acquisition_samples <= 8500);
+
+	effect.SetParam("reference", 442.0f);
+	telemetry = FeedTuner(effect, 442.0f, 14000);
+	assert(telemetry.valid);
+	assert(telemetry.note == 69);
+	assert(fabsf(telemetry.cents) < 2.0f);
+
+	effect.SetParam("mute", 0.0f);
+	assert(fabsf(effect.Process(0.25f) - 0.25f) < 0.0001f);
+	for (int sample = 0; sample < 6000; ++sample) effect.Process(0.0f);
+	effect.GetTelemetry(telemetry);
+	assert(!telemetry.valid);
+
+	Effect* registered = EffectRegistry::Create("tuner", SAMPLE_RATE);
+	assert(registered != nullptr);
+	assert(strcmp(registered->GetName(), "Tuner") == 0);
+	assert(registered->GetCategory() == EffectCategory::Dynamics);
+	assert(registered->GetParamCount() == 2);
+	delete registered;
+}
+
 float MeasureHallHighFrequencyTail(float damping) {
 	HallReverb effect;
 	effect.Init(SAMPLE_RATE);
@@ -720,6 +941,7 @@ float MeasureHallHighFrequencyTail(float damping) {
 int main() {
 	CheckTempoClock();
 	CheckKillSwitch();
+	CheckTuner();
 	CheckRouterActivation();
 	CheckRouterTempoPropagation();
 	TubeScreamer tube_screamer;

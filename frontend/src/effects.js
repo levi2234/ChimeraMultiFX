@@ -22,6 +22,7 @@ const EFFECT_COLORS = {
   notch: '#68a395',
   eq: '#d9b64b',
   autowah: '#c99b67',
+  tuner: '#3d9b89',
 };
 
 const EFFECT_GLYPHS = {
@@ -48,9 +49,11 @@ const EFFECT_GLYPHS = {
   notch: '⌄',
   eq: '≡',
   autowah: '◒',
+  tuner: 'T',
 };
 
 const EFFECT_LABELS = {
+  tuner: 'Tuner',
   compressor: 'COMP',
   eq: 'EQ',
   FulltoneOCD: 'Fulltone OCD',
@@ -94,6 +97,7 @@ const LEGACY_TYPE_BY_EFFECT = {
   room_reverb: TYPE_BY_ID.time,
   compressor: TYPE_BY_ID.dynamics,
   noisegate: TYPE_BY_ID.dynamics,
+  tuner: TYPE_BY_ID.dynamics,
   lowpass: TYPE_BY_ID.filter,
   highpass: TYPE_BY_ID.filter,
   bandpass: TYPE_BY_ID.filter,

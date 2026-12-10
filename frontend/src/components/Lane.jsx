@@ -29,7 +29,7 @@ function Endpoint({ side, value, lane, primary, onPress }) {
   );
 }
 
-export function Lane({ lane, metadata, onOpenEffect, quickEdit, selection, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign, onAdd, onRoute }) {
+export function Lane({ lane, metadata, telemetry, onOpenEffect, quickEdit, selection, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign, onAdd, onRoute }) {
   const primary = lane.lane === 0;
   return (
     <section class={`lane-row ${primary ? 'is-primary' : ''} ${lane.active ? 'is-active' : ''}`} aria-label={`Lane ${lane.lane + 1}`}>
@@ -44,6 +44,7 @@ export function Lane({ lane, metadata, onOpenEffect, quickEdit, selection, foots
                 effect={effect}
                 lane={lane.lane}
                 metadata={metadata[effect.name]}
+                telemetry={telemetry?.[`${lane.lane}:${effect.slot}`]}
                 onOpen={onOpenEffect}
                 quickEdit={quickEdit?.lane === lane.lane && quickEdit?.slot === effect.slot}
                 selected={selection?.lane === lane.lane && selection?.slot === effect.slot}

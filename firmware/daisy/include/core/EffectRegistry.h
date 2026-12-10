@@ -20,6 +20,7 @@
 #include "effects/time/RoomReverb.h"
 #include "effects/dynamics/Compressor.h"
 #include "effects/dynamics/NoiseGate.h"
+#include "effects/dynamics/Tuner.h"
 #include "effects/filter/LowPass.h"
 #include "effects/filter/HighPass.h"
 #include "effects/filter/BandPass.h"
@@ -64,6 +65,7 @@ private:
             {"room_reverb", EffectCategory::Time, &Instantiate<RoomReverb>},
             {"compressor", EffectCategory::Dynamics, &Instantiate<Compressor>},
             {"noisegate", EffectCategory::Dynamics, &Instantiate<NoiseGate>},
+            {"tuner", EffectCategory::Dynamics, &Instantiate<Tuner>},
             {"lowpass", EffectCategory::Filter, &Instantiate<LowPass>},
             {"highpass", EffectCategory::Filter, &Instantiate<HighPass>},
             {"bandpass", EffectCategory::Filter, &Instantiate<BandPass>},

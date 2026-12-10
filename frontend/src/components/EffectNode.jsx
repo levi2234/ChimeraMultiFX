@@ -1,5 +1,6 @@
 import { effectColor, effectGlyph, effectLabel, effectType } from '../effects.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { tunerNote } from '../tuner.js';
 
 function EffectGlyph({ name }) {
   const common = { viewBox: '0 0 40 30', role: 'presentation', focusable: 'false' };
@@ -10,7 +11,7 @@ function EffectGlyph({ name }) {
   return <span>{effectGlyph(name)}</span>;
 }
 
-export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign }) {
+export function EffectNode({ effect, lane, metadata, telemetry, onOpen, quickEdit, selected, footswitches, onQuickEdit, onQuickBypass, onQuickRemove, onFootswitchLearn, onFootswitchUnassign }) {
   const [assignmentPanel, setAssignmentPanel] = useState(false);
   const color = effectColor(effect.name);
   const category = metadata?.category || effectType(effect.name).label;
@@ -24,6 +25,8 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected
   const pressTimerRef = useRef(null);
   const pressGestureRef = useRef(null);
   const longPressRef = useRef(false);
+  const isTuner = effect.name === 'tuner';
+  const note = tunerNote(telemetry?.valid ? telemetry.note : null);
 
   useEffect(() => {
     if (!quickEdit) setAssignmentPanel(false);
@@ -72,7 +75,7 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected
     <span class={`effect-node-wrap ${quickEdit ? 'is-quick-editing' : ''} ${learning ? 'is-learning-footswitch' : ''}`} style={{ '--effect-color': color }} data-effect-name={effect.name}>
       <button
         type="button"
-        class={`effect-node ${effect.enabled ? '' : 'is-bypassed'} ${quickEdit ? 'is-quick-editing' : ''} ${selected ? 'is-selected' : ''} ${learning ? 'is-learning-footswitch' : ''}`}
+        class={`effect-node ${isTuner ? 'is-tuner' : ''} ${telemetry?.valid ? 'has-tuner-lock' : ''} ${effect.enabled ? '' : 'is-bypassed'} ${quickEdit ? 'is-quick-editing' : ''} ${selected ? 'is-selected' : ''} ${learning ? 'is-learning-footswitch' : ''}`}
         style={{ '--effect-color': color }}
         data-lane={lane}
         data-slot={effect.slot}
@@ -85,8 +88,17 @@ export function EffectNode({ effect, lane, metadata, onOpen, quickEdit, selected
         onPointerCancel={clearLongPress}
         aria-label={`${effect.name}, lane ${lane + 1}, slot ${effect.slot + 1}`}
       >
-        <span class="effect-glyph" aria-hidden="true"><EffectGlyph name={effect.name} /></span>
-        <span class="effect-label">{effectLabel(effect.name)}</span>
+        {isTuner ? (
+          <span class="tuner-tile" aria-hidden="true">
+            <span class="tuner-tile-note">{note.name}<small>{note.octave}</small></span>
+            <span class="tuner-tile-cents">{telemetry?.valid ? `${telemetry.cents > 0 ? '+' : ''}${Math.round(telemetry.cents)}¢` : 'LISTEN'}</span>
+          </span>
+        ) : (
+          <>
+            <span class="effect-glyph" aria-hidden="true"><EffectGlyph name={effect.name} /></span>
+            <span class="effect-label">{effectLabel(effect.name)}</span>
+          </>
+        )}
         <span class="effect-category">{category}</span>
         {learning && <span class="effect-learn-prompt">PRESS SWITCH</span>}
         <span class="effect-led" aria-hidden="true" />

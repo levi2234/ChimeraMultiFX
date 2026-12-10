@@ -182,6 +182,7 @@ export class CommandManager {
   status() { return this.json('status'); }
   statusLane(lane) { return this.json(`status lane ${lane}`); }
   statusSlot(lane, slot) { return this.json(`status slot ${lane} ${slot}`); }
+  telemetry(lane, slot, options) { return this.send(`telemetry ${lane} ${slot}`, options).then(parseProtocolJson); }
   cpuUsage(options) { return this.send('cpu_usage', options).then(parseCpuUsage); }
   tempo() { return this.json('tempo'); }
   tapTempo() { return this.json('tempo tap'); }
