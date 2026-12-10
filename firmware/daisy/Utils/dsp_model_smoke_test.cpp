@@ -2,6 +2,7 @@
 #include "../include/effects/distortion/KlonCentaur.h"
 #include "../include/effects/distortion/BigMuffPi.h"
 #include "../include/effects/distortion/FulltoneOCD.h"
+#include "../include/effects/distortion/BossBD2.h"
 #include "../include/effects/time/HallReverb.h"
 #include "../include/effects/time/PlateReverb.h"
 #include "../include/effects/time/RoomReverb.h"
@@ -9,6 +10,7 @@
 #include "../include/effects/time/CarbonCopy.h"
 #include "../include/effects/modulation/SubNUp.h"
 #include "../include/core/TempoClock.h"
+#include "../include/core/EffectRegistry.h"
 #include "../Router.h"
 #include <cassert>
 #include <cmath>
@@ -199,6 +201,99 @@ void CheckDriveCharacter(const char* effect_name, const char* gain_name, bool as
 	float high_two_tone = MeasureTwoToneResidual<EffectType>(gain_name, 1.0f);
 	assert(high_two_tone > low_two_tone + 0.08f);
 	CheckPluckDecay<EffectType>(gain_name);
+}
+
+float MeasureBossBD2Magnitude(float frequency, float tone, float input_amplitude) {
+	BossBD2 effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("gain", 0.0f);
+	effect.SetParam("tone", tone);
+	constexpr int warmup_samples = 8192;
+	constexpr int measured_samples = 48000;
+	double cosine = 0.0;
+	double sine = 0.0;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		float input = input_amplitude * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample < warmup_samples) continue;
+		int measured = sample - warmup_samples;
+		cosine += output * cosf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine += output * sinf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+	}
+	return 2.0f * hypotf(static_cast<float>(cosine), static_cast<float>(sine)) / measured_samples;
+}
+
+float MeasureBossBD2RmsGain(float input_amplitude) {
+	BossBD2 effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("gain", 0.75f);
+	constexpr int warmup_samples = 4096;
+	constexpr int measured_samples = 16384;
+	double energy = 0.0;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		float input = input_amplitude * sinf(2.0f * PI * 375.0f * sample / SAMPLE_RATE);
+		float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= warmup_samples) energy += output * output;
+	}
+	float rms = sqrtf(static_cast<float>(energy / measured_samples));
+	return rms / (input_amplitude / sqrtf(2.0f));
+}
+
+void CheckBossBD2Character() {
+	BossBD2 effect;
+	effect.Init(SAMPLE_RATE);
+	CheckMetadataAndBypass(effect);
+	CheckDrive(effect, "gain");
+
+	DriveMetrics clean = MeasureDrive<BossBD2>("gain", 0.0f, 0.02f);
+	DriveMetrics driven = MeasureDrive<BossBD2>("gain", 1.0f, 0.02f);
+	std::printf("BossBD2       clean THD %.1f%% driven THD %.1f%% H2 %.1f%% H3 %.1f%%\n",
+		clean.thd_and_noise * 100.0f, driven.thd_and_noise * 100.0f,
+		driven.second_harmonic * 100.0f, driven.third_harmonic * 100.0f);
+	assert(clean.thd_and_noise < 0.03f);
+	assert(driven.thd_and_noise > clean.thd_and_noise + 0.18f);
+	assert(driven.third_harmonic > 0.08f);
+
+	float quiet_gain = MeasureBossBD2RmsGain(0.005f);
+	float loud_gain = MeasureBossBD2RmsGain(0.10f);
+	std::printf("BossBD2       touch gain quiet %.2fx loud %.2fx\n", quiet_gain, loud_gain);
+	assert(loud_gain < quiet_gain * 0.65f);
+
+	float dark_ratio = MeasureBossBD2Magnitude(4000.0f, 0.0f, 0.005f)
+		/ MeasureBossBD2Magnitude(440.0f, 0.0f, 0.005f);
+	float bright_ratio = MeasureBossBD2Magnitude(4000.0f, 1.0f, 0.005f)
+		/ MeasureBossBD2Magnitude(440.0f, 1.0f, 0.005f);
+	std::printf("BossBD2       HF/440 dark %.3f bright %.3f\n", dark_ratio, bright_ratio);
+	assert(bright_ratio > dark_ratio * 2.5f);
+
+	float bass_60 = MeasureBossBD2Magnitude(60.0f, 1.0f, 0.005f);
+	float bass_120 = MeasureBossBD2Magnitude(120.0f, 1.0f, 0.005f);
+	float bass_300 = MeasureBossBD2Magnitude(300.0f, 1.0f, 0.005f);
+	std::printf("BossBD2       bass magnitudes 60=%.5f 120=%.5f 300=%.5f\n",
+		bass_60, bass_120, bass_300);
+	assert(bass_120 > bass_60 * 1.059f);
+	assert(bass_120 > bass_300 * 1.059f);
+
+	float clean_two_tone = MeasureTwoToneResidual<BossBD2>("gain", 0.0f);
+	float driven_two_tone = MeasureTwoToneResidual<BossBD2>("gain", 1.0f);
+	assert(driven_two_tone > clean_two_tone + 0.08f);
+	CheckPluckDecay<BossBD2>("gain");
+}
+
+void CheckBossBD2Registry() {
+	Effect* effect = EffectRegistry::Create("boss_bd2", SAMPLE_RATE);
+	assert(effect != nullptr);
+	assert(strcmp(effect->GetName(), "BossBD2") == 0);
+	assert(effect->GetCategory() == EffectCategory::Distortion);
+	assert(strcmp(effect->GetParamList(), "gain,tone,level") == 0);
+	for (int index = 0; index < effect->GetParamCount(); ++index) {
+		EffectParamInfo info;
+		assert(effect->GetParamInfo(index, info));
+		assert(strcmp(info.scale, "linear") == 0);
+	}
+	delete effect;
 }
 
 template <typename ReverbType>
@@ -396,6 +491,8 @@ int main() {
 	CheckDriveCharacter<KlonCentaur>("KlonCentaur", "gain", true);
 	CheckDriveCharacter<BigMuffPi>("BigMuffPi", "sustain", false);
 	CheckDriveCharacter<FulltoneOCD>("FulltoneOCD", "drive", true);
+	CheckBossBD2Character();
+	CheckBossBD2Registry();
 	float hall_tail = CheckReverb<HallReverb>("Hall Reverb");
 	float plate_tail = CheckReverb<PlateReverb>("Plate Reverb");
 	float room_tail = CheckReverb<RoomReverb>("Room Reverb");

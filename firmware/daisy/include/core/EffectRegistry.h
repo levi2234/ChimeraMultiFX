@@ -6,6 +6,7 @@
 #include "effects/distortion/KlonCentaur.h"
 #include "effects/distortion/BigMuffPi.h"
 #include "effects/distortion/FulltoneOCD.h"
+#include "effects/distortion/BossBD2.h"
 #include "effects/modulation/Chorus.h"
 #include "effects/modulation/Tremolo.h"
 #include "effects/modulation/MXRPhase90.h"
@@ -47,6 +48,7 @@ private:
             {"KlonCentaur", EffectCategory::Distortion, &Instantiate<KlonCentaur>},
             {"BigMuffPi", EffectCategory::Distortion, &Instantiate<BigMuffPi>},
             {"FulltoneOCD", EffectCategory::Distortion, &Instantiate<FulltoneOCD>},
+            {"boss_bd2", EffectCategory::Distortion, &Instantiate<BossBD2>},
             {"chorus", EffectCategory::Modulation, &Instantiate<Chorus>},
             {"tremolo", EffectCategory::Modulation, &Instantiate<Tremolo>},
             {"mxr_phase90", EffectCategory::Modulation, &Instantiate<MXRPhase90>},
