@@ -9,6 +9,7 @@
 #include "effects/distortion/BossBD2.h"
 #include "effects/modulation/Chorus.h"
 #include "effects/modulation/Tremolo.h"
+#include "effects/modulation/KillSwitch.h"
 #include "effects/modulation/MXRPhase90.h"
 #include "effects/modulation/BossBF2.h"
 #include "effects/modulation/SubNUp.h"
@@ -52,6 +53,7 @@ private:
             {"boss_bd2", EffectCategory::Distortion, &Instantiate<BossBD2>},
             {"chorus", EffectCategory::Modulation, &Instantiate<Chorus>},
             {"tremolo", EffectCategory::Modulation, &Instantiate<Tremolo>},
+            {"killswitch", EffectCategory::Modulation, &Instantiate<KillSwitch>},
             {"mxr_phase90", EffectCategory::Modulation, &Instantiate<MXRPhase90>},
             {"boss_bf2", EffectCategory::Modulation, &Instantiate<BossBF2>},
             {"sub_n_up", EffectCategory::Modulation, &Instantiate<SubNUp>},

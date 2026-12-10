@@ -125,6 +125,14 @@ public:
         }
     }
 
+    void SetTempo(float bpm, bool restart_phase) {
+        for (int lane = 0; lane < MAX_LANES; lane++) {
+            for (int slot = 0; slot < lanes[lane].count; slot++) {
+                lanes[lane].slots[slot]->SetTempo(bpm, restart_phase);
+            }
+        }
+    }
+
     Output Process(float in1, float in2) {
         float out1 = 0.f, out2 = 0.f;
         bool any_output = false;

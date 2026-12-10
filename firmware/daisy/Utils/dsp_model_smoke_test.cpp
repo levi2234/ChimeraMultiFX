@@ -9,6 +9,7 @@
 #include "../include/effects/time/BossDD3.h"
 #include "../include/effects/time/CarbonCopy.h"
 #include "../include/effects/modulation/SubNUp.h"
+#include "../include/effects/modulation/KillSwitch.h"
 #include "../include/effects/filter/QTron.h"
 #include "../include/core/TempoClock.h"
 #include "../include/core/EffectRegistry.h"
@@ -29,6 +30,19 @@ public:
 	EffectCategory GetCategory() const override { return EffectCategory::Dynamics; }
 };
 
+class TempoProbeEffect : public GainEffect {
+public:
+	void SetTempo(float bpm, bool restart_phase) override {
+		last_bpm = bpm;
+		restarted = restart_phase;
+		updates++;
+	}
+
+	float last_bpm = 0.0f;
+	bool restarted = false;
+	int updates = 0;
+};
+
 void CheckRouterActivation() {
 	Router router;
 	GainEffect effect;
@@ -43,6 +57,19 @@ void CheckRouterActivation() {
 	auto dry = router.Process(0.125f, -0.25f);
 	assert(dry.out1 == 0.125f);
 	assert(dry.out2 == 0.125f);
+}
+
+void CheckRouterTempoPropagation() {
+	Router router;
+	TempoProbeEffect first;
+	TempoProbeEffect second;
+	router.lanes[0].Add(&first);
+	router.lanes[2].Add(&second);
+	router.lanes[2].SetEffectEnabled(0, false);
+	router.SetTempo(137.0f, true);
+	assert(first.updates == 1 && second.updates == 1);
+	assert(first.last_bpm == 137.0f && second.last_bpm == 137.0f);
+	assert(first.restarted && second.restarted);
 }
 
 template <typename EffectType>
@@ -572,6 +599,102 @@ void CheckTempoClock() {
 	assert(fabsf(tempo.SubdivisionSamples(0.25f) - 8000.0f) < 0.001f);
 }
 
+void CheckKillSwitch() {
+	KillSwitch effect;
+	effect.Init(SAMPLE_RATE);
+	CheckMetadataAndBypass(effect);
+	assert(effect.GetParam("kill") == 1.0f);
+	assert(effect.GetParam("mode") == 1.0f);
+	assert(effect.Process(0.25f) == 0.0f);
+
+	effect.SetParam("mode", 0.0f);
+	effect.SetParam("kill", 1.0f);
+	for (int sample = 0; sample < 2000; ++sample) {
+		assert(fabsf(effect.Process(0.25f) - 0.25f) < 0.0001f);
+	}
+
+	effect.SetParam("mode", 1.0f);
+	for (int sample = 0; sample < 960; ++sample) effect.Process(0.25f);
+	assert(fabsf(effect.Process(0.25f)) < 0.000025f);
+	effect.SetParam("kill", 0.0f);
+	for (int sample = 0; sample < 960; ++sample) effect.Process(0.25f);
+	assert(fabsf(effect.Process(0.25f) - 0.25f) < 0.000025f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("mode", 2.0f);
+	effect.SetParam("kill", 0.0f);
+	effect.SetParam("rate", 10.0f);
+	effect.SetTempo(60.0f, true);
+	effect.SetParam("duty", 25.0f);
+	effect.SetParam("fade", 0.1f);
+	int transitions = 0;
+	int open_samples = 0;
+	bool was_open = true;
+	float previous = 0.0f;
+	float largest_jump = 0.0f;
+	for (int sample = 0; sample < 48000; ++sample) {
+		float output = effect.Process(0.25f);
+		assert(std::isfinite(output));
+		assert(output >= 0.0f && output <= 0.25f);
+		largest_jump = fmaxf(largest_jump, fabsf(output - previous));
+		bool is_open = output > 0.125f;
+		if (is_open) ++open_samples;
+		if (is_open != was_open) ++transitions;
+		was_open = is_open;
+		previous = output;
+	}
+	float open_fraction = static_cast<float>(open_samples) / 48000.0f;
+	std::printf("KillSwitch stutter: edges=%d open=%.3f max_jump=%.5f\n",
+	            transitions,
+	            open_fraction,
+	            largest_jump);
+	assert(transitions >= 19 && transitions <= 21);
+	assert(open_fraction > 0.22f && open_fraction < 0.28f);
+	assert(largest_jump < 0.06f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("mode", 2.0f);
+	effect.SetParam("kill", 0.0f);
+	effect.SetParam("sync", 1.0f);
+	effect.SetParam("division", 5.0f);
+	effect.SetParam("fade", 0.1f);
+	effect.SetTempo(120.0f, true);
+	int bpm_transitions = 0;
+	was_open = true;
+	for (int sample = 0; sample < 48000; ++sample) {
+		bool is_open = effect.Process(0.25f) > 0.125f;
+		if (is_open != was_open) ++bpm_transitions;
+		was_open = is_open;
+	}
+	std::printf("KillSwitch BPM sync: 120 BPM 1/16 edges=%d\n", bpm_transitions);
+	assert(bpm_transitions >= 15 && bpm_transitions <= 17);
+
+	effect.SetParam("division", 3.0f);
+	effect.SetTempo(120.0f, true);
+	bpm_transitions = 0;
+	was_open = true;
+	for (int sample = 0; sample < 48000; ++sample) {
+		bool is_open = effect.Process(0.25f) > 0.125f;
+		if (is_open != was_open) ++bpm_transitions;
+		was_open = is_open;
+	}
+	assert(bpm_transitions >= 7 && bpm_transitions <= 9);
+	for (int sample = 0; sample < 7000; ++sample) effect.Process(0.25f);
+	float before_restart = effect.Process(0.25f);
+	effect.SetTempo(120.0f, true);
+	float after_restart = 0.0f;
+	for (int sample = 0; sample < 50; ++sample) after_restart = effect.Process(0.25f);
+	assert(before_restart < 0.01f);
+	assert(after_restart > 0.20f);
+
+	Effect* registered = EffectRegistry::Create("killswitch", SAMPLE_RATE);
+	assert(registered != nullptr);
+	assert(strcmp(registered->GetName(), "KillSwitch") == 0);
+	assert(registered->GetCategory() == EffectCategory::Modulation);
+	assert(registered->GetParamCount() == 7);
+	delete registered;
+}
+
 float MeasureHallHighFrequencyTail(float damping) {
 	HallReverb effect;
 	effect.Init(SAMPLE_RATE);
@@ -596,7 +719,9 @@ float MeasureHallHighFrequencyTail(float damping) {
 
 int main() {
 	CheckTempoClock();
+	CheckKillSwitch();
 	CheckRouterActivation();
+	CheckRouterTempoPropagation();
 	TubeScreamer tube_screamer;
 	KlonCentaur klon;
 	BigMuffPi big_muff;

@@ -36,6 +36,9 @@ public:
     // Process a single mono sample and return the output.
     virtual float Process(float in) = 0;
 
+    // Optional system-tempo notification. Effects that do not sync remain unchanged.
+    virtual void SetTempo(float bpm, bool restart_phase) { (void)bpm; (void)restart_phase; }
+
     // Friendly name for display/debug purposes.
     virtual const char* GetName() const = 0;
 

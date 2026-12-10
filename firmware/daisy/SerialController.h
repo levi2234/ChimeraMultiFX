@@ -663,6 +663,7 @@ private:
             const uint32_t now = daisy::System::GetNow();
             daisy::ScopedIrqBlocker block;
             tempo_->Tap(now);
+            router_->SetTempo(tempo_->Bpm(), true);
         } else if (n == 3 && strcmp(t[1], "set") == 0) {
             char* end = nullptr;
             const float bpm = strtof(t[2], &end);
@@ -672,6 +673,7 @@ private:
                 return;
             }
             tempo_->SetBpm(bpm);
+            router_->SetTempo(tempo_->Bpm(), false);
         } else if (n != 1) {
             Reply("ERR usage: tempo [tap|set <bpm>]\n");
             return;
@@ -769,7 +771,9 @@ private:
     // ─── Effect Factory ──────────────────────────────────────────────────────
     // This is the single place that maps a name string to a concrete type.
     Effect* CreateFromName(const char* name) {
-        return EffectRegistry::Create(name, sample_rate_);
+        Effect* effect = EffectRegistry::Create(name, sample_rate_);
+        if (effect && tempo_) effect->SetTempo(tempo_->Bpm(), false);
+        return effect;
     }
 
     // ─── Parsers ─────────────────────────────────────────────────────────────
