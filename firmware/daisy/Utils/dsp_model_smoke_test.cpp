@@ -9,6 +9,7 @@
 #include "../include/effects/time/BossDD3.h"
 #include "../include/effects/time/CarbonCopy.h"
 #include "../include/effects/modulation/SubNUp.h"
+#include "../include/effects/filter/QTron.h"
 #include "../include/core/TempoClock.h"
 #include "../include/core/EffectRegistry.h"
 #include "../Router.h"
@@ -296,6 +297,123 @@ void CheckBossBD2Registry() {
 	delete effect;
 }
 
+float MeasureQTronGain(float amplitude, float frequency, float drive, float response,
+	float mode, int warmup_samples = 48000, int measured_samples = 12000) {
+	QTron effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("gain", 0.72f);
+	effect.SetParam("peak", 0.48f);
+	effect.SetParam("range", 0.0f);
+	effect.SetParam("drive", drive);
+	effect.SetParam("response", response);
+	effect.SetParam("mode", mode);
+	double energy = 0.0;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		float input = amplitude * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= warmup_samples) energy += output * output;
+	}
+	float output_rms = sqrtf(static_cast<float>(energy / measured_samples));
+	return output_rms / (amplitude / sqrtf(2.0f));
+}
+
+float MeasureQTronOnset(float response) {
+	QTron effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("gain", 0.85f);
+	effect.SetParam("peak", 0.35f);
+	effect.SetParam("range", 0.0f);
+	effect.SetParam("drive", 0.0f);
+	effect.SetParam("response", response);
+	effect.SetParam("mode", 0.0f);
+	double energy = 0.0;
+	for (int sample = 0; sample < 720; ++sample) {
+		float input = 0.25f * sinf(2.0f * PI * 1000.0f * sample / SAMPLE_RATE);
+		float output = effect.Process(input);
+		if (sample >= 240) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / 480.0));
+}
+
+void CheckQTron() {
+	QTron effect;
+	effect.Init(SAMPLE_RATE);
+	CheckMetadataAndBypass(effect);
+	assert(strcmp(effect.GetParamList(), "gain,peak,boost,range,drive,response,mode") == 0);
+
+	for (int mode = 0; mode < 4; ++mode) {
+		for (int switches = 0; switches < 8; ++switches) {
+			effect.Init(SAMPLE_RATE);
+			effect.SetParam("gain", switches & 1 ? 1.0f : 0.0f);
+			effect.SetParam("peak", switches & 2 ? 1.0f : 0.0f);
+			effect.SetParam("boost", switches & 4 ? 1.0f : 0.0f);
+			effect.SetParam("range", switches & 1 ? 1.0f : 0.0f);
+			effect.SetParam("drive", switches & 2 ? 1.0f : 0.0f);
+			effect.SetParam("response", switches & 4 ? 1.0f : 0.0f);
+			effect.SetParam("mode", static_cast<float>(mode));
+		for (int sample = 0; sample < 24000; ++sample) {
+			float input = 0.35f * sinf(2.0f * PI * 1379.0f * sample / SAMPLE_RATE);
+			float output = effect.Process(input);
+			assert(std::isfinite(output));
+			assert(fabsf(output) < 2.0f);
+		}
+		}
+	}
+
+	float up_quiet = MeasureQTronGain(0.006f, 1000.0f, 0.0f, 0.0f, 0.0f);
+	float up_loud = MeasureQTronGain(0.20f, 1000.0f, 0.0f, 0.0f, 0.0f);
+	float down_quiet = MeasureQTronGain(0.006f, 1000.0f, 1.0f, 0.0f, 0.0f);
+	float down_loud = MeasureQTronGain(0.20f, 1000.0f, 1.0f, 0.0f, 0.0f);
+	std::printf("Q-Tron LP gains: up quiet=%.3f loud=%.3f, down quiet=%.3f loud=%.3f\n",
+		up_quiet, up_loud, down_quiet, down_loud);
+	assert(up_loud > up_quiet * 1.8f);
+	assert(down_loud < down_quiet * 0.70f);
+
+	float mode_gain[4];
+	for (int mode = 0; mode < 4; ++mode)
+		mode_gain[mode] = MeasureQTronGain(0.03f, 900.0f, 0.0f, 0.0f, static_cast<float>(mode));
+	std::printf("Q-Tron modes: LP=%.3f BP=%.3f HP=%.3f MIX=%.3f\n",
+		mode_gain[0], mode_gain[1], mode_gain[2], mode_gain[3]);
+	assert(mode_gain[2] > mode_gain[0] * 2.0f);
+	assert(fabsf(mode_gain[3] - mode_gain[2]) > 0.15f);
+	assert(fabsf(mode_gain[1] - mode_gain[0]) > 0.10f);
+
+	float fast_onset = MeasureQTronOnset(0.0f);
+	float slow_onset = MeasureQTronOnset(1.0f);
+	std::printf("Q-Tron onset RMS: fast=%.5f slow=%.5f\n", fast_onset, slow_onset);
+	assert(fast_onset > slow_onset * 1.35f);
+
+	QTron release;
+	release.Init(SAMPLE_RATE);
+	release.SetParam("gain", 1.0f);
+	release.SetParam("peak", 0.35f);
+	release.SetParam("mode", 0.0f);
+	for (int sample = 0; sample < 12000; ++sample)
+		release.Process(0.30f * sinf(2.0f * PI * 120.0f * sample / SAMPLE_RATE));
+	double early_energy = 0.0;
+	double late_energy = 0.0;
+	for (int sample = 0; sample < 72000; ++sample) {
+		float input = 0.006f * sinf(2.0f * PI * 1000.0f * sample / SAMPLE_RATE);
+		float output = release.Process(input);
+		if (sample < 2400) early_energy += output * output;
+		if (sample >= 69600) late_energy += output * output;
+	}
+	std::printf("Q-Tron release energy: early=%.7f late=%.7f\n", early_energy, late_energy);
+	assert(late_energy < early_energy * 0.35);
+
+	Effect* registered = EffectRegistry::Create("ehx_qtron", SAMPLE_RATE);
+	assert(registered != nullptr);
+	assert(strcmp(registered->GetName(), "QTron") == 0);
+	assert(registered->GetCategory() == EffectCategory::Filter);
+	assert(registered->GetParamCount() == 7);
+	EffectParamInfo mode_info;
+	assert(registered->GetParamInfo(6, mode_info));
+	assert(strcmp(mode_info.kind, "enum") == 0);
+	assert(strcmp(mode_info.options, "LP,BP,HP,MIX") == 0);
+	delete registered;
+}
+
 template <typename ReverbType>
 float CheckReverb(const char* name) {
 	ReverbType effect;
@@ -493,6 +611,7 @@ int main() {
 	CheckDriveCharacter<FulltoneOCD>("FulltoneOCD", "drive", true);
 	CheckBossBD2Character();
 	CheckBossBD2Registry();
+	CheckQTron();
 	float hall_tail = CheckReverb<HallReverb>("Hall Reverb");
 	float plate_tail = CheckReverb<PlateReverb>("Plate Reverb");
 	float room_tail = CheckReverb<RoomReverb>("Room Reverb");

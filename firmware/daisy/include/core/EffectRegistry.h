@@ -25,6 +25,7 @@
 #include "effects/filter/Notch.h"
 #include "effects/filter/Equalizer.h"
 #include "effects/filter/AutoWah.h"
+#include "effects/filter/QTron.h"
 
 class EffectRegistry {
 private:
@@ -67,6 +68,7 @@ private:
             {"notch", EffectCategory::Filter, &Instantiate<Notch>},
             {"eq", EffectCategory::Filter, &Instantiate<Equalizer>},
             {"autowah", EffectCategory::Filter, &Instantiate<AutoWah>},
+            {"ehx_qtron", EffectCategory::Filter, &Instantiate<QTron>},
         };
         count = sizeof(descriptors) / sizeof(descriptors[0]);
         return descriptors;
