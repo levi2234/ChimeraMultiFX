@@ -795,6 +795,34 @@ void CheckTuner() {
 	assert(fabsf(telemetry.cents) < 15.0f);
 	assert(telemetry.confidence < 0.9f);
 
+	Tuner low_e_effect;
+	low_e_effect.Init(SAMPLE_RATE);
+	unsigned int low_e_noise_state = 0x82e4069u;
+	int low_e_valid_readings = 0;
+	for (int sample = 0; sample < 48000; ++sample) {
+		low_e_noise_state = low_e_noise_state * 1664525u + 1013904223u;
+		const float noise = (static_cast<float>((low_e_noise_state >> 8) & 0xffffu) / 32767.5f - 1.0f) * 0.008f;
+		const float phase = 2.0f * PI * 82.4069f * sample / SAMPLE_RATE;
+		const float input = 0.010f * sinf(phase)
+		                  + 0.014f * sinf(2.0f * phase + 0.2f)
+		                  + 0.007f * sinf(3.0f * phase - 0.3f)
+		                  + 0.004f * sinf(2.0f * PI * 60.0f * sample / SAMPLE_RATE)
+		                  + noise;
+		low_e_effect.Process(input);
+		if (sample > 12000 && (sample % 1024) == 1023) {
+			low_e_effect.GetTelemetry(telemetry);
+			if (telemetry.valid && telemetry.note == 40) ++low_e_valid_readings;
+		}
+	}
+	low_e_effect.GetTelemetry(telemetry);
+	const float low_e_error_cents = 1200.0f * log2f(telemetry.frequency_hz / 82.4069f);
+	std::printf("Tuner noisy harmonic E2: valid readings=%d measured=%.3f error=%.2f cents confidence=%.3f\n",
+	            low_e_valid_readings, telemetry.frequency_hz, low_e_error_cents, telemetry.confidence);
+	assert(low_e_valid_readings >= 30);
+	assert(telemetry.valid);
+	assert(telemetry.note == 40);
+	assert(fabsf(low_e_error_cents) < 5.0f);
+
 	const float guitar_frequencies[] = {75.0f, 82.4069f, 110.0f, 146.8324f,
 	                                    196.0f, 246.9417f, 329.6276f, 500.0f};
 	for (float frequency : guitar_frequencies) {
@@ -890,11 +918,11 @@ void CheckTuner() {
 
 	Tuner acquisition_effect;
 	acquisition_effect.Init(SAMPLE_RATE);
-	const int acquisition_samples = MeasureTunerAcquisition(acquisition_effect, 110.0f, 10000);
+	const int acquisition_samples = MeasureTunerAcquisition(acquisition_effect, 110.0f, 12000);
 	std::printf("Tuner acquisition: %d samples (%.1f ms)\n",
 	            acquisition_samples, 1000.0f * acquisition_samples / SAMPLE_RATE);
-	assert(acquisition_samples >= 6000);
-	assert(acquisition_samples <= 8500);
+	assert(acquisition_samples >= 10000);
+	assert(acquisition_samples <= 10500);
 
 	effect.SetParam("reference", 442.0f);
 	telemetry = FeedTuner(effect, 442.0f, 14000);
@@ -904,7 +932,7 @@ void CheckTuner() {
 
 	effect.SetParam("mute", 0.0f);
 	assert(fabsf(effect.Process(0.25f) - 0.25f) < 0.0001f);
-	for (int sample = 0; sample < 6000; ++sample) effect.Process(0.0f);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
 	effect.GetTelemetry(telemetry);
 	assert(!telemetry.valid);
 

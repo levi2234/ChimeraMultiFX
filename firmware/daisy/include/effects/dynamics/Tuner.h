@@ -92,7 +92,7 @@ public:
 
 private:
     static constexpr int kDecimation = 4;
-    static constexpr int kFrameSize = 1024;
+    static constexpr int kFrameSize = 2048;
     static constexpr int kHopSize = 256;
     static constexpr int kMaxLag = 160;
     static constexpr int kMedianWindow = 5;
@@ -102,7 +102,7 @@ private:
     static constexpr float kAcquireRms = 0.0012f;
     static constexpr float kHoldRms = 0.0009f;
     static constexpr float kMinimumCandidateConfidence = 0.5f;
-    static constexpr float kAcquireConfidence = 0.65f;
+    static constexpr float kAcquireConfidence = kMinimumCandidateConfidence;
     static constexpr float kShiftConfidence = 0.8f;
     static constexpr float kOneEuroMinimumCutoff = 0.5f;
     static constexpr float kOneEuroBeta = 0.05f;
