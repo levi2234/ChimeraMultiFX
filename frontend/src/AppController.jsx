@@ -113,6 +113,7 @@ export function AppController() {
   const [activePreset, setActivePreset] = useState(null);
   const [presetCatalog, setPresetCatalog] = useState([]);
   const [presetStorage, setPresetStorage] = useState({ available: false, writable: false, error: '' });
+  const lanesRef = useRef(lanes);
   const commandRef = useRef(null);
   if (!commandRef.current) commandRef.current = new CommandManager(setConnection);
   const commands = commandRef.current;
@@ -270,6 +271,10 @@ export function AppController() {
   }, []);
 
   useEffect(() => {
+    lanesRef.current = lanes;
+  }, [lanes]);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => initialize({ background: true }), 750);
     return () => window.clearTimeout(timer);
   }, [initialize]);
@@ -311,6 +316,8 @@ export function AppController() {
 
   useEffect(() => commands.subscribe((bridgeEvent) => {
     if (bridgeEvent.type === 'slot_changed') {
+      const effect = lanesRef.current[bridgeEvent.lane]?.effects
+        .find((candidate) => candidate.slot === bridgeEvent.slot);
       setLanes((current) => current.map((lane, laneIndex) => {
         if (laneIndex !== bridgeEvent.lane) return lane;
         return {
@@ -320,6 +327,19 @@ export function AppController() {
             : effect),
         };
       }));
+      if (bridgeEvent.enabled && effect?.name === 'tuner') {
+        setQuickEdit(null);
+        setSheet({
+          type: 'tuner',
+          lane: bridgeEvent.lane,
+          slot: bridgeEvent.slot,
+          effect: { ...effect, enabled: true },
+        });
+      } else if (!bridgeEvent.enabled && effect?.name === 'tuner') {
+        setSheet((current) => current?.type === 'tuner' && sameEffect(current, bridgeEvent)
+          ? null
+          : current);
+      }
       setDaisyOnline(true);
     }
   }), [commands]);
@@ -663,6 +683,7 @@ export function AppController() {
             () => commands.set(sheet.lane, sheet.slot, parameter, Number(value).toPrecision(6)),
             { slot: { lane: sheet.lane, slot: sheet.slot } },
           )}
+          onRemove={() => removeEffect(sheet.lane, sheet.slot)}
           onClose={() => setSheet(null)}
         />
       )}

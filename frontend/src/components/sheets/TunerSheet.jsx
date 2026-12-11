@@ -3,7 +3,7 @@ import { tunerNote } from '../../tuner.js';
 
 const TICKS = [-50, -25, 0, 25, 50];
 
-export function TunerSheet({ selection, effect, telemetry, onSet, onClose }) {
+export function TunerSheet({ selection, effect, telemetry, onSet, onRemove, onClose }) {
   const valid = telemetry?.valid === true;
   const note = tunerNote(valid ? telemetry.note : null);
   const cents = valid ? Math.max(-50, Math.min(50, telemetry.cents)) : 0;
@@ -16,7 +16,12 @@ export function TunerSheet({ selection, effect, telemetry, onSet, onClose }) {
       eyebrow={`LANE ${selection.lane + 1} · INPUT MONITOR`}
       onClose={onClose}
       className="tuner-sheet"
-      actions={<button type="button" class="tuner-done" onClick={onClose}>DONE</button>}
+      actions={(
+        <div class="sheet-actions">
+          <button type="button" class="danger-action" onClick={onRemove}>REMOVE</button>
+          <button type="button" class="tuner-done" onClick={onClose}>DONE</button>
+        </div>
+      )}
     >
       <div class={`tuner-workspace ${valid ? 'has-pitch' : ''} ${Math.abs(cents) <= 3 && valid ? 'is-in-tune' : ''}`}>
         <div class="tuner-readout" aria-live="polite">

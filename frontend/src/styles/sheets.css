@@ -18,7 +18,7 @@
 .tuner-sheet { display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; max-height: none; padding: max(18px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); overflow: hidden; background: #111412; color: #f3f1e9; }
 .tuner-sheet .sheet-header { margin-bottom: 0; }
 .tuner-sheet .sheet-header small { color: #8b918c; }
-.tuner-done { min-height: 42px; padding: 0 16px; border: 1px solid #454b47; border-radius: 6px; background: #202521; color: #f3f1e9; font-size: .62rem; font-weight: 800; letter-spacing: .08em; }
+.tuner-sheet .tuner-done { min-height: 42px; padding: 0 16px; border: 1px solid #454b47; border-radius: 6px; background: #202521; color: #f3f1e9; font-size: .62rem; font-weight: 800; letter-spacing: .08em; }
 .tuner-workspace { display: grid; grid-template-rows: minmax(120px, .8fr) minmax(170px, 1fr) auto; min-height: 0; align-items: center; }
 .tuner-readout { display: grid; align-self: end; justify-items: center; }
 .tuner-note { color: #777e79; font: 650 clamp(5rem, 14vh, 9rem)/.8 Georgia, serif; transition: color .15s ease; }
