@@ -48,7 +48,15 @@ function formatOptionLabel(label) {
   return String(label).replace(/[_-]/g, ' ').toUpperCase();
 }
 
-function ParameterSwitch({ name, value, info, onCommit }) {
+function isBinaryParameter(info) {
+  const min = Number(info.min);
+  const max = Number(info.max);
+  const step = Number(info.step);
+  return (info.type === 'toggle' || info.type === 'switch')
+    && max > min && step >= max - min && optionLabels(info).length === 2;
+}
+
+function ParameterSwitch({ name, value, info, onCommit, footswitchAction, footswitches, onFootswitchLearn, onFootswitchUnassign }) {
   const min = Number(info.min) || 0;
   const max = Number(info.max) || min;
   const labels = optionLabels(info);
@@ -59,6 +67,16 @@ function ParameterSwitch({ name, value, info, onCommit }) {
   const selectedIndex = labels.reduce((closest, _, index) => (
     Math.abs(optionValue(index) - currentValue) < Math.abs(optionValue(closest) - currentValue) ? index : closest
   ), 0);
+  const binary = isBinaryParameter(info) && footswitchAction;
+  const assignedButtons = binary ? (footswitches?.actions || [])
+    .filter((action) => action.type === footswitchAction.type && action.lane === footswitchAction.lane
+      && action.slot === footswitchAction.slot && action.parameter === footswitchAction.parameter)
+    .map((action) => action.button) : [];
+  const learning = binary && footswitches?.learning?.active
+    && footswitches.learning.type === footswitchAction.type
+    && footswitches.learning.lane === footswitchAction.lane
+    && footswitches.learning.slot === footswitchAction.slot
+    && footswitches.learning.parameter === footswitchAction.parameter;
 
   return (
     <fieldset class="parameter-control parameter-switch">
@@ -79,13 +97,46 @@ function ParameterSwitch({ name, value, info, onCommit }) {
           );
         })}
       </div>
+      {binary && (
+        <div class="parameter-footswitches" role="group" aria-label={`Footswitch assignments for ${info.label || name}`}>
+          {assignedButtons.map((button) => (
+            <button
+              type="button"
+              class="parameter-footswitch-chip"
+              key={button}
+              onClick={() => onFootswitchUnassign?.(button, footswitchAction)}
+              aria-label={`Remove footswitch ${button + 1} from ${info.label || name}`}
+            >
+              F{button + 1} ×
+            </button>
+          ))}
+          <button
+            type="button"
+            class={`parameter-footswitch-add ${learning ? 'is-learning' : ''}`}
+            onClick={() => onFootswitchLearn?.(footswitchAction)}
+          >
+            {learning ? 'PRESS SWITCH' : '+ FOOTSWITCH'}
+          </button>
+        </div>
+      )}
     </fieldset>
   );
 }
 
-export function ParameterKnob({ name, value, info, onCommit }) {
-  if (info.type === 'switch' || info.type === 'enum') {
-    return <ParameterSwitch name={name} value={value} info={info} onCommit={onCommit} />;
+export function ParameterKnob({ name, value, info, onCommit, footswitchAction, footswitches, onFootswitchLearn, onFootswitchUnassign }) {
+  if (info.type === 'toggle' || info.type === 'switch' || info.type === 'enum') {
+    return (
+      <ParameterSwitch
+        name={name}
+        value={value}
+        info={info}
+        onCommit={onCommit}
+        footswitchAction={footswitchAction}
+        footswitches={footswitches}
+        onFootswitchLearn={onFootswitchLearn}
+        onFootswitchUnassign={onFootswitchUnassign}
+      />
+    );
   }
 
   const [localValue, setLocalValue] = useState(Number(value));

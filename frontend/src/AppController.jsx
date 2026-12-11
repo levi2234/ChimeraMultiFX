@@ -20,6 +20,8 @@ const FALLBACK_INFO = {
 };
 
 const FALLBACK_EFFECTS = ['compressor', 'eq', 'chorus', 'tremolo'];
+const MAX_FOOTSWITCH_ACTIONS = 48;
+const MAX_ACTION_PARAMETER_LENGTH = 23;
 
 function sameEffect(a, b) {
   return a && b && a.lane === b.lane && a.slot === b.slot;
@@ -40,9 +42,19 @@ function presetIdentity(id) {
   return bank >= 1 && bank <= 99 ? { id: `${bank}${match[2]}`, bank, slot: match[2] } : null;
 }
 
+function presetFootswitchActions(preset) {
+  if (preset?.schema_version === 2 && Array.isArray(preset.footswitch_actions)) {
+    return preset.footswitch_actions;
+  }
+  return (preset?.footswitch_assignments || []).map((assignment) => ({
+    ...assignment,
+    type: 'effect_enabled_toggle',
+  }));
+}
+
 function validatePreset(preset, capabilities) {
   const identity = presetIdentity(preset?.id);
-  if (!identity || preset.schema_version !== 1 || typeof preset.name !== 'string' || !preset.name.trim()) {
+  if (!identity || ![1, 2].includes(preset.schema_version) || typeof preset.name !== 'string' || !preset.name.trim()) {
     throw new Error('Invalid preset metadata');
   }
   if (!Number.isFinite(preset.tempo_bpm) || preset.tempo_bpm < 30 || preset.tempo_bpm > 300) {
@@ -74,11 +86,26 @@ function validatePreset(preset, capabilities) {
       });
     });
   });
-  if (!Array.isArray(preset.footswitch_assignments)) throw new Error('Invalid footswitch assignments');
-  preset.footswitch_assignments.forEach(({ button, lane, slot }) => {
+  if (preset.schema_version === 1 && !Array.isArray(preset.footswitch_assignments)) {
+    throw new Error('Invalid footswitch assignments');
+  }
+  if (preset.schema_version === 2 && !Array.isArray(preset.footswitch_actions)) {
+    throw new Error('Invalid footswitch actions');
+  }
+  const footswitchActions = presetFootswitchActions(preset);
+  if (footswitchActions.length > MAX_FOOTSWITCH_ACTIONS) {
+    throw new Error('Preset has too many footswitch actions');
+  }
+  footswitchActions.forEach(({ button, type, lane, slot, parameter }) => {
+    const targetEffect = preset.lanes[lane]?.effects?.[slot];
     if (!Number.isInteger(button) || button < 0 || button > 3 || !Number.isInteger(lane)
       || lane < 0 || lane >= capabilities.max_lanes || !Number.isInteger(slot)
-      || slot < 0 || slot >= capabilities.max_slots) {
+      || slot < 0 || slot >= capabilities.max_slots || !targetEffect
+      || !['effect_enabled_toggle', 'effect_parameter_toggle'].includes(type)
+      || (type === 'effect_parameter_toggle'
+        && (!/^[A-Za-z0-9_]+$/.test(parameter || '')
+          || parameter.length > MAX_ACTION_PARAMETER_LENGTH
+          || !Object.hasOwn(targetEffect.params, parameter)))) {
       throw new Error('Invalid footswitch assignment');
     }
   });
@@ -236,8 +263,16 @@ export function AppController() {
     if (info?.offline) return;
     setQuickEdit(null);
     if (footswitches?.learning?.lane === lane && footswitches?.learning?.slot === slot) cancelLearn();
-    mutate(() => commands.remove(lane, slot), { laneIndexes: [lane], closeSheet: true });
-  }, [cancelLearn, commands, footswitches, info, mutate]);
+    mutate(async () => {
+      await commands.remove(lane, slot);
+      const actions = (footswitches?.actions || [])
+        .filter((action) => action.lane !== lane || action.slot !== slot)
+        .map((action) => action.lane === lane && action.slot > slot
+          ? { ...action, slot: action.slot - 1 }
+          : action);
+      await replaceAssignments(actions);
+    }, { laneIndexes: [lane], closeSheet: true });
+  }, [cancelLearn, commands, footswitches, info, mutate, replaceAssignments]);
 
   const initialize = useCallback(async ({ background = false } = {}) => {
     if (!background) setBusy(true);
@@ -341,6 +376,19 @@ export function AppController() {
           : current);
       }
       setDaisyOnline(true);
+      return;
+    }
+    if (bridgeEvent.type === 'effect_param_changed') {
+      setLanes((current) => current.map((lane, laneIndex) => {
+        if (laneIndex !== bridgeEvent.lane) return lane;
+        return {
+          ...lane,
+          effects: lane.effects.map((effect) => effect.slot === bridgeEvent.slot
+            ? { ...effect, params: { ...effect.params, [bridgeEvent.parameter]: bridgeEvent.value } }
+            : effect),
+        };
+      }));
+      setDaisyOnline(true);
     }
   }), [commands]);
 
@@ -391,11 +439,24 @@ export function AppController() {
       return next;
     });
 
-    return mutate(() => commands.move(fromLane, fromSlot, toLane, toSlot), {
+    return mutate(async () => {
+      await commands.move(fromLane, fromSlot, toLane, toSlot);
+      const actions = (footswitches?.actions || []).map((action) => {
+        if (action.lane === fromLane && action.slot === fromSlot) {
+          return { ...action, lane: toLane, slot: toSlot };
+        }
+        let lane = action.lane;
+        let slot = action.slot;
+        if (lane === fromLane && slot > fromSlot) slot -= 1;
+        if (lane === toLane && slot >= toSlot) slot += 1;
+        return { ...action, lane, slot };
+      });
+      await replaceAssignments(actions);
+    }, {
       laneIndexes: [fromLane, toLane],
       closeSheet: true,
     });
-  }, [commands, info, mutate, showError]);
+  }, [commands, footswitches, info, mutate, replaceAssignments, showError]);
 
   const tapTempo = useCallback(async () => {
     if (!daisyOnline || !info?.commands?.includes('tempo tap')) return;
@@ -452,13 +513,17 @@ export function AppController() {
     }
     const currentTempo = await commands.tempo();
     return {
-      schema_version: 1,
+      schema_version: 2,
       id,
       name,
       updated_at: new Date().toISOString(),
       tempo_bpm: currentTempo.bpm,
       lanes: capturedLanes,
-      footswitch_assignments: (footswitches?.assignments || []).map(({ button, lane, slot }) => ({ button, lane, slot })),
+      footswitch_actions: (footswitches?.actions || []).map(({
+        button, type, lane, slot, parameter,
+      }) => ({ button, type, lane, slot, ...(parameter ? { parameter } : {}) })),
+      footswitch_assignments: (footswitches?.assignments || [])
+        .map(({ button, lane, slot }) => ({ button, lane, slot })),
     };
   }, [commands, footswitches]);
 
@@ -491,7 +556,7 @@ export function AppController() {
       const identity = validatePreset(preset, info);
       recovery = await capturePreset('1A', 'Recovery');
       await applyPresetDsp(preset);
-      await replaceAssignments(preset.footswitch_assignments);
+      await replaceAssignments(presetFootswitchActions(preset));
       await refreshLanes();
       setTempo(await commands.tempo());
       setActivePreset({ ...identity, name: preset.name });
@@ -500,7 +565,7 @@ export function AppController() {
       if (recovery) {
         try {
           await applyPresetDsp(recovery);
-          await replaceAssignments(recovery.footswitch_assignments);
+          await replaceAssignments(presetFootswitchActions(recovery));
           await refreshLanes();
           setTempo(await commands.tempo());
         } catch { /* Preserve the original load error. */ }
@@ -644,9 +709,19 @@ export function AppController() {
           lane={sheet.lane}
           effects={info.effects}
           onChoose={(name) => mutate(
-            () => Number.isInteger(sheet.slot)
-              ? commands.insert(sheet.lane, sheet.slot, name)
-              : commands.add(sheet.lane, name),
+            async () => {
+              if (!Number.isInteger(sheet.slot)) {
+                await commands.add(sheet.lane, name);
+                return;
+              }
+              await commands.insert(sheet.lane, sheet.slot, name);
+              const actions = (footswitches?.actions || []).map((action) => (
+                action.lane === sheet.lane && action.slot >= sheet.slot
+                  ? { ...action, slot: action.slot + 1 }
+                  : action
+              ));
+              await replaceAssignments(actions);
+            },
             {
               laneIndexes: [sheet.lane],
               closeSheet: true,
@@ -660,6 +735,7 @@ export function AppController() {
           selection={sheet}
           effect={selectedEffect}
           metadata={metadata[selectedEffect.name]}
+          footswitches={footswitches}
           onSet={(parameter, value) => mutate(
             () => commands.set(sheet.lane, sheet.slot, parameter, Number(value).toPrecision(6)),
             { slot: { lane: sheet.lane, slot: sheet.slot } },
@@ -671,6 +747,8 @@ export function AppController() {
             laneIndexes: [sheet.lane],
             closeSheet: true,
           })}
+          onFootswitchLearn={learnFootswitch}
+          onFootswitchUnassign={removeFootswitchAssignment}
           onClose={() => setSheet(null)}
         />
       )}

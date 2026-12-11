@@ -2,7 +2,7 @@ import { effectColor, effectLabel } from '../../effects.js';
 import { ParameterKnob } from '../ParameterKnob.jsx';
 import { Sheet } from './Sheet.jsx';
 
-export function ParameterSheet({ selection, effect, metadata, onSet, onBypass, onRemove, onClose }) {
+export function ParameterSheet({ selection, effect, metadata, footswitches, onSet, onBypass, onRemove, onFootswitchLearn, onFootswitchUnassign, onClose }) {
   if (!effect) return null;
   const params = effect.params || {};
   return (
@@ -30,6 +30,15 @@ export function ParameterSheet({ selection, effect, metadata, onSet, onBypass, o
             value={params[name] ?? info.default}
             info={info}
             onCommit={onSet}
+            footswitchAction={{
+              type: 'effect_parameter_toggle',
+              lane: selection.lane,
+              slot: selection.slot,
+              parameter: name,
+            }}
+            footswitches={footswitches}
+            onFootswitchLearn={onFootswitchLearn}
+            onFootswitchUnassign={onFootswitchUnassign}
           />
         ))}
       </div>

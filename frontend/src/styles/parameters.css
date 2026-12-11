@@ -16,5 +16,9 @@
 .parameter-switch-options { display: grid; width: 100%; gap: 6px; margin-top: 8px; }
 .parameter-switch-options button { min-height: 33px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--muted); font-size: .57rem; font-weight: 700; letter-spacing: .05em; }
 .parameter-switch-options button.is-selected { border-color: var(--effect-color); background: color-mix(in srgb, var(--effect-color) 16%, var(--surface)); color: var(--ink); }
+.parameter-footswitches { display: flex; width: 100%; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 3px; }
+.parameter-footswitches button { min-height: 25px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); color: var(--muted); font-size: .52rem; font-weight: 750; letter-spacing: .04em; }
+.parameter-footswitches .parameter-footswitch-chip { border-color: color-mix(in srgb, var(--effect-color) 55%, var(--border)); color: var(--ink); }
+.parameter-footswitches .parameter-footswitch-add.is-learning { border-color: var(--effect-color); color: var(--ink); animation: footswitch-learn-pulse 1s ease-in-out infinite; }
 .sheet-loading { padding: 30px; color: var(--muted); text-align: center; }
 

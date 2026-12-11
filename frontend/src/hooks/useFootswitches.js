@@ -7,7 +7,30 @@ import {
   unassignFootswitch,
 } from '../protocol/SystemApi.js';
 
-const NO_LEARNING = { active: false, lane: -1, slot: -1 };
+const ENABLE_TOGGLE = 'effect_enabled_toggle';
+const NO_LEARNING = { active: false, type: ENABLE_TOGGLE, lane: -1, slot: -1, parameter: '' };
+const normalizeAction = (action) => ({
+  button: action.button,
+  type: action.typeName || (String(action.type || '').startsWith('footswitch_') ? ENABLE_TOGGLE : action.type) || ENABLE_TOGGLE,
+  lane: action.lane,
+  slot: action.slot,
+  ...(action.parameter ? { parameter: action.parameter } : {}),
+});
+const actionKey = ({ button, type = ENABLE_TOGGLE, lane, slot, parameter = '' }) => (
+  `${button}:${type}:${lane}:${slot}:${parameter}`
+);
+const sameTarget = (left, right) => left.type === right.type && left.lane === right.lane
+  && left.slot === right.slot && (left.parameter || '') === (right.parameter || '');
+
+function normalizeState(state) {
+  const actions = (state.actions || state.assignments || []).map(normalizeAction);
+  return {
+    ...state,
+    actions,
+    assignments: actions.filter((action) => action.type === ENABLE_TOGGLE),
+    learning: state.learning?.active ? { ...NO_LEARNING, ...state.learning } : NO_LEARNING,
+  };
+}
 
 export function useFootswitches(commands, showError) {
   const [footswitches, setFootswitches] = useState(null);
@@ -19,30 +42,34 @@ export function useFootswitches(commands, showError) {
     catch (problem) { showError(problem); }
   }, [footswitches, showError]);
 
-  const startOrCancelLearning = useCallback(async (lane, slot) => {
-    const isSameTarget = footswitches?.learning?.active
-      && footswitches.learning.lane === lane
-      && footswitches.learning.slot === slot;
+  const startOrCancelLearning = useCallback(async (laneOrAction, slot) => {
+    const action = typeof laneOrAction === 'object'
+      ? { type: ENABLE_TOGGLE, ...laneOrAction }
+      : { type: ENABLE_TOGGLE, lane: laneOrAction, slot };
+    const isSameTarget = footswitches?.learning?.active && sameTarget(footswitches.learning, action);
     if (isSameTarget) {
       await cancelLearning();
       return;
     }
-    setFootswitches((current) => ({ ...current, learning: { active: true, lane, slot } }));
-    try { await startFootswitchLearn(lane, slot); }
+    setFootswitches((current) => ({ ...current, learning: { active: true, ...action } }));
+    try { await startFootswitchLearn(action); }
     catch (problem) {
       setFootswitches((current) => ({ ...current, learning: NO_LEARNING }));
       showError(problem);
     }
   }, [cancelLearning, footswitches, showError]);
 
-  const unassign = useCallback(async (button, lane, slot) => {
+  const unassign = useCallback(async (button, laneOrAction, slot) => {
+    const action = typeof laneOrAction === 'object'
+      ? { type: ENABLE_TOGGLE, ...laneOrAction, button }
+      : { button, type: ENABLE_TOGGLE, lane: laneOrAction, slot };
     const previous = footswitches;
     setFootswitches((current) => ({
       ...current,
-      assignments: current?.assignments?.filter((assignment) => !(assignment.button === button
-        && assignment.lane === lane && assignment.slot === slot)) || [],
+      actions: current?.actions?.filter((candidate) => actionKey(candidate) !== actionKey(action)) || [],
+      assignments: current?.assignments?.filter((candidate) => actionKey(candidate) !== actionKey(action)) || [],
     }));
-    try { await unassignFootswitch(button, lane, slot); }
+    try { await unassignFootswitch(button, action); }
     catch (problem) {
       setFootswitches(previous);
       showError(problem);
@@ -51,25 +78,26 @@ export function useFootswitches(commands, showError) {
 
   const refreshAssignments = useCallback(async () => {
     const state = await getFootswitches();
-    setFootswitches(state);
-    return state;
+    const normalized = normalizeState(state);
+    setFootswitches(normalized);
+    return normalized;
   }, []);
 
   const replaceAssignments = useCallback(async (assignments) => {
     const currentState = await getFootswitches();
-    const current = currentState.assignments || [];
-    const key = ({ button, lane, slot }) => `${button}:${lane}:${slot}`;
-    const wantedKeys = new Set(assignments.map(key));
-    const currentKeys = new Set(current.map(key));
+    const current = normalizeState(currentState).actions;
+    const wanted = assignments.map(normalizeAction);
+    const wantedKeys = new Set(wanted.map(actionKey));
+    const currentKeys = new Set(current.map(actionKey));
     try {
       for (const assignment of current) {
-        if (!wantedKeys.has(key(assignment))) {
-          await unassignFootswitch(assignment.button, assignment.lane, assignment.slot);
+        if (!wantedKeys.has(actionKey(assignment))) {
+          await unassignFootswitch(assignment.button, assignment);
         }
       }
-      for (const assignment of assignments) {
-        if (!currentKeys.has(key(assignment))) {
-          await assignFootswitch(assignment.button, assignment.lane, assignment.slot);
+      for (const assignment of wanted) {
+        if (!currentKeys.has(actionKey(assignment))) {
+          await assignFootswitch(assignment.button, assignment);
         }
       }
       await refreshAssignments();
@@ -84,31 +112,32 @@ export function useFootswitches(commands, showError) {
   }, [refreshAssignments, showError]);
 
   useEffect(() => commands.subscribe((event) => {
-    if (event.type === 'footswitch_assigned') {
+    if (event.type === 'footswitch_action_assigned' || event.type === 'footswitch_assigned') {
       setFootswitches((current) => {
-        const assignment = { button: event.button, lane: event.lane, slot: event.slot };
-        const exists = current?.assignments?.some((candidate) => candidate.button === assignment.button
-          && candidate.lane === assignment.lane && candidate.slot === assignment.slot);
+        const assignment = normalizeAction(event);
+        const exists = current?.actions?.some((candidate) => actionKey(candidate) === actionKey(assignment));
+        const actions = exists ? current.actions : [...(current?.actions || []), assignment];
         return {
           ...current,
           learning: NO_LEARNING,
-          assignments: exists ? current.assignments : [...(current?.assignments || []), assignment],
+          actions,
+          assignments: actions.filter((action) => action.type === ENABLE_TOGGLE),
         };
       });
       return;
     }
-    if (event.type === 'footswitch_unassigned') {
-      setFootswitches((current) => ({
-        ...current,
-        assignments: current?.assignments?.filter((assignment) => !(assignment.button === event.button
-          && assignment.lane === event.lane && assignment.slot === event.slot)) || [],
-      }));
+    if (event.type === 'footswitch_action_unassigned' || event.type === 'footswitch_unassigned') {
+      setFootswitches((current) => {
+        const removed = normalizeAction(event);
+        const actions = current?.actions?.filter((action) => actionKey(action) !== actionKey(removed)) || [];
+        return { ...current, actions, assignments: actions.filter((action) => action.type === ENABLE_TOGGLE) };
+      });
       return;
     }
-    if (event.type === 'footswitch_learn_started') {
+    if (event.type === 'footswitch_action_learn_started' || event.type === 'footswitch_learn_started') {
       setFootswitches((current) => ({
         ...current,
-        learning: { active: true, lane: event.lane, slot: event.slot },
+        learning: { active: true, type: event.typeName || ENABLE_TOGGLE, lane: event.lane, slot: event.slot, parameter: event.parameter || '' },
       }));
       return;
     }

@@ -27,6 +27,8 @@
 //   move <from_lane> <from_slot> <to_lane> <to_slot>
 //   set <lane> <slot> <param> <value>        → set effect parameter
 //   get <lane> <slot> <param>                → read effect parameter
+//   toggle <lane> <slot> enabled             → toggle effect bypass state
+//   toggle <lane> <slot> param <name>        → toggle a binary parameter
 //   bypass <lane> <slot> <0|1>               → enable/disable effect
 //   clear <lane>                             → remove all effects
 //   route <lane> <input> <output>            → set lane I/O
@@ -296,7 +298,10 @@ private:
         else if (strcmp(tokens[0], "swap") == 0)   CmdSwap(tokens, n);
         else if (strcmp(tokens[0], "move") == 0)   CmdMove(tokens, n);
         else if (strcmp(tokens[0], "set") == 0)    CmdSet(tokens, n);
-        else if (strcmp(tokens[0], "get") == 0)    CmdGet(tokens, n);        else if (strcmp(tokens[0], "bypass") == 0) CmdBypass(tokens, n);
+        else if (strcmp(tokens[0], "get") == 0)    CmdGet(tokens, n);
+        else if (strcmp(tokens[0], "validate") == 0) CmdValidate(tokens, n);
+        else if (strcmp(tokens[0], "toggle") == 0) CmdToggle(tokens, n);
+        else if (strcmp(tokens[0], "bypass") == 0) CmdBypass(tokens, n);
         else if (strcmp(tokens[0], "clear") == 0)  CmdClear(tokens, n);
         else if (strcmp(tokens[0], "route") == 0)  CmdRoute(tokens, n);
         else if (strcmp(tokens[0], "level") == 0)  CmdLevel(tokens, n);        else if (strcmp(tokens[0], "params") == 0) CmdParams(tokens, n);
@@ -419,7 +424,10 @@ private:
         int tl = atoi(t[3]), ts = atoi(t[4]);
         if (!ValidLane(fl) || !ValidLane(tl)) return;
         if (!ValidSlot(fl, fs)) return;
-        if (ts < 0 || ts > router_->lanes[tl].count || router_->lanes[tl].count >= Router::MAX_SLOTS) {
+        const bool same_lane = fl == tl;
+        const int destination_count = router_->lanes[tl].count - (same_lane ? 1 : 0);
+        if (ts < 0 || ts > destination_count
+            || (!same_lane && router_->lanes[tl].count >= Router::MAX_SLOTS)) {
             Reply("ERR invalid destination slot\n");
             return;
         }
@@ -464,6 +472,70 @@ private:
         if (!ValidLane(lane) || !ValidSlot(lane, slot)) return;
         float val = router_->lanes[lane].slots[slot]->GetParam(t[3]);
         ReplyFloat("VAL %s = ", t[3], val, 4, "\n");
+    }
+
+    bool BinaryParamInfo(Effect* fx, const char* name, EffectParamInfo& info) {
+        for (int index = 0; index < fx->GetParamCount(); index++) {
+            if (fx->GetParamInfo(index, info) && strcmp(info.name, name) == 0) {
+                return (strcmp(info.kind, "toggle") == 0 || strcmp(info.kind, "switch") == 0)
+                    && info.max > info.min && info.step >= info.max - info.min;
+            }
+        }
+        return false;
+    }
+
+    void CmdValidate(char** t, int n) {
+        if (n < 4) { Reply("ERR usage: validate <lane> <slot> enabled|param [name]\n"); return; }
+        int lane = atoi(t[1]);
+        int slot = atoi(t[2]);
+        if (!ValidLane(lane) || !ValidSlot(lane, slot)) return;
+        if (strcmp(t[3], "enabled") == 0) { Reply("OK valid action\n"); return; }
+        if (strcmp(t[3], "param") != 0 || n < 5) {
+            Reply("ERR usage: validate <lane> <slot> enabled|param [name]\n");
+            return;
+        }
+        EffectParamInfo info;
+        if (!BinaryParamInfo(router_->lanes[lane].slots[slot], t[4], info)) {
+            Reply("ERR parameter is not binary: %s\n", t[4]);
+            return;
+        }
+        Reply("OK valid action\n");
+    }
+
+    void CmdToggle(char** t, int n) {
+        if (n < 4) { Reply("ERR usage: toggle <lane> <slot> enabled|param [name]\n"); return; }
+        int lane = atoi(t[1]);
+        int slot = atoi(t[2]);
+        if (!ValidLane(lane) || !ValidSlot(lane, slot)) return;
+
+        Effect* fx = router_->lanes[lane].slots[slot];
+        if (strcmp(t[3], "enabled") == 0) {
+            const bool enabled = !fx->IsEnabled();
+            {
+                daisy::ScopedIrqBlocker block;
+                router_->lanes[lane].SetEffectEnabled(slot, enabled);
+            }
+            Reply("OK enabled = %s\n", enabled ? "true" : "false");
+            return;
+        }
+
+        if (strcmp(t[3], "param") != 0 || n < 5) {
+            Reply("ERR usage: toggle <lane> <slot> enabled|param [name]\n");
+            return;
+        }
+        EffectParamInfo info;
+        if (!BinaryParamInfo(fx, t[4], info)) {
+            Reply("ERR parameter is not binary: %s\n", t[4]);
+            return;
+        }
+
+        const float current = fx->GetParam(t[4]);
+        const float value = current > (info.min + info.max) * 0.5f ? info.min : info.max;
+        {
+            daisy::ScopedIrqBlocker block;
+            fx->SetParam(t[4], value);
+        }
+        ReplyFloat("OK %s = ", t[4], value, 4, "\n");
     }
 
     // ─── params <lane> <slot> ────────────────────────────────────────────────
@@ -658,7 +730,9 @@ private:
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"outputs\":[\"out1\",\"out2\",\"both\",\"none\"],");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
+             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",");
+         Append(json_buf_, JSON_BUF_LEN, pos,
+             "\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);
     }
 

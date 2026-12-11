@@ -37,13 +37,27 @@ export function getFootswitches() {
   return requestApi('/footswitches');
 }
 
-export function assignFootswitch(button, lane, slot) {
-  const parameters = new URLSearchParams({ button, lane, slot });
+function footswitchParameters(button, laneOrAction, slot) {
+  const action = typeof laneOrAction === 'object'
+    ? laneOrAction
+    : { lane: laneOrAction, slot, type: 'effect_enabled_toggle' };
+  const parameters = new URLSearchParams({
+    button,
+    lane: action.lane,
+    slot: action.slot,
+    type: action.type || 'effect_enabled_toggle',
+  });
+  if (action.parameter) parameters.set('parameter', action.parameter);
+  return parameters;
+}
+
+export function assignFootswitch(button, laneOrAction, slot) {
+  const parameters = footswitchParameters(button, laneOrAction, slot);
   return requestApi(`/footswitches?${parameters}`, { method: 'POST' });
 }
 
-export function unassignFootswitch(button, lane, slot) {
-  const parameters = new URLSearchParams({ button, lane, slot });
+export function unassignFootswitch(button, laneOrAction, slot) {
+  const parameters = footswitchParameters(button, laneOrAction, slot);
   return requestApi(`/footswitches?${parameters}`, { method: 'DELETE' });
 }
 
@@ -67,8 +81,12 @@ export function deletePreset(id) {
   return requestApi(`/presets?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export function startFootswitchLearn(lane, slot) {
-  const parameters = new URLSearchParams({ lane, slot });
+export function startFootswitchLearn(laneOrAction, slot) {
+  const action = typeof laneOrAction === 'object'
+    ? laneOrAction
+    : { lane: laneOrAction, slot, type: 'effect_enabled_toggle' };
+  const parameters = footswitchParameters(0, action);
+  parameters.delete('button');
   return requestApi(`/footswitches/learn?${parameters}`, { method: 'POST' });
 }
 

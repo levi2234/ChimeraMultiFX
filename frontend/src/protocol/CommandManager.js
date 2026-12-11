@@ -72,6 +72,24 @@ export class CommandManager {
               slot: Number(fields[3]),
               enabled: fields[4] === '1',
             };
+          } else if (fields[1] === 'effect_param_changed' && fields.length === 6) {
+            bridgeEvent = {
+              type: fields[1],
+              lane: Number(fields[2]),
+              slot: Number(fields[3]),
+              parameter: fields[4],
+              value: Number(fields[5]),
+            };
+          } else if ((fields[1] === 'footswitch_action_assigned'
+            || fields[1] === 'footswitch_action_unassigned') && fields.length >= 6) {
+            bridgeEvent = {
+              type: fields[1],
+              button: Number(fields[2]),
+              typeName: fields[3],
+              lane: Number(fields[4]),
+              slot: Number(fields[5]),
+              parameter: fields[6] || '',
+            };
           } else if ((fields[1] === 'footswitch_assigned' || fields[1] === 'footswitch_unassigned')
             && fields.length === 5) {
             bridgeEvent = {
@@ -85,6 +103,14 @@ export class CommandManager {
               type: fields[1],
               lane: Number(fields[2]),
               slot: Number(fields[3]),
+            };
+          } else if (fields[1] === 'footswitch_action_learn_started' && fields.length >= 5) {
+            bridgeEvent = {
+              type: fields[1],
+              typeName: fields[2],
+              lane: Number(fields[3]),
+              slot: Number(fields[4]),
+              parameter: fields[5] || '',
             };
           } else if (fields[1] === 'footswitch_learn_cancelled') {
             bridgeEvent = { type: fields[1] };
