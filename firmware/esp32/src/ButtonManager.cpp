@@ -15,11 +15,29 @@ constexpr uint32_t PollIntervalMs = 5;
 constexpr uint32_t ErrorPollIntervalMs = 250;
 constexpr uint32_t I2cTimeoutMs = 20;
 constexpr uint32_t DebounceMs = 30;
+constexpr uint32_t LongPressMs = 800;
 constexpr uint32_t LearnTimeoutMs = 20000;
 constexpr uint8_t LaneCount = 4;
 constexpr uint8_t SlotCount = 8;
+constexpr uint8_t LooperTrackCount = 3;
 constexpr uint32_t ActionStoreMagic = 0x46534131;
-constexpr uint8_t ActionStoreVersion = 1;
+constexpr uint8_t ActionStoreVersion = 2;
+
+struct LegacyAction {
+	uint8_t button;
+	ButtonManager::ActionType type;
+	int8_t lane;
+	int8_t slot;
+	char parameter[ButtonManager::ParameterNameLength];
+};
+
+struct LegacyActionStore {
+	uint32_t magic;
+	uint8_t version;
+	uint8_t count;
+	uint16_t reserved;
+	LegacyAction actions[ButtonManager::MaxActions];
+};
 
 struct ActionStore {
 	uint32_t magic;
@@ -41,10 +59,12 @@ volatile uint32_t readErrors = 0;
 bool lastReadFailed = false;
 uint8_t candidateState = 0x0f;
 uint32_t candidateSince[ButtonManager::ButtonCount] = {};
+uint32_t pressedSince[ButtonManager::ButtonCount] = {};
+bool longPressDispatched[ButtonManager::ButtonCount] = {};
 uint32_t lastPollAt = 0;
 uint32_t lastDiagnosticAt = 0;
 ButtonManager::LearnTarget pendingLearn = {
-	false, ButtonManager::ActionType::EffectToggle, -1, -1, ""
+	false, ButtonManager::ActionType::EffectToggle, -1, -1, -1, ""
 };
 uint32_t learnStartedAt = 0;
 
@@ -83,14 +103,20 @@ bool validParameter(const char* parameter) {
 }
 
 bool validAction(const ButtonManager::Action& action) {
-	if (action.button >= ButtonManager::ButtonCount || !validTarget(action.lane, action.slot)) return false;
+	if (action.button >= ButtonManager::ButtonCount) return false;
+	if (action.type == ButtonManager::ActionType::LooperCommand) {
+		return action.track >= 0 && action.track < LooperTrackCount;
+	}
+	if (!validTarget(action.lane, action.slot)) return false;
 	return action.type == ButtonManager::ActionType::EffectToggle
 		|| (action.type == ButtonManager::ActionType::ParameterToggle && validParameter(action.parameter));
 }
 
 bool sameAction(const ButtonManager::Action& left, const ButtonManager::Action& right) {
-	return left.button == right.button && left.type == right.type && left.lane == right.lane
-		&& left.slot == right.slot && (left.type == ButtonManager::ActionType::EffectToggle
+	if (left.button != right.button || left.type != right.type) return false;
+	if (left.type == ButtonManager::ActionType::LooperCommand) return left.track == right.track;
+	return left.lane == right.lane && left.slot == right.slot
+		&& (left.type == ButtonManager::ActionType::EffectToggle
 			|| strcmp(left.parameter, right.parameter) == 0);
 }
 
@@ -139,10 +165,16 @@ void loadAssignments() {
 	}
 
 	ActionStore store = {};
-	const bool hasActionStore = preferences.getBytesLength("actions") == sizeof(store)
+	const size_t actionStoreSize = preferences.getBytesLength("actions");
+	const bool hasActionStore = actionStoreSize == sizeof(store)
 		&& preferences.getBytes("actions", &store, sizeof(store)) == sizeof(store)
 		&& store.magic == ActionStoreMagic && store.version == ActionStoreVersion
 		&& store.count <= ButtonManager::MaxActions;
+	LegacyActionStore legacyStore = {};
+	const bool hasLegacyActionStore = actionStoreSize == sizeof(legacyStore)
+		&& preferences.getBytes("actions", &legacyStore, sizeof(legacyStore)) == sizeof(legacyStore)
+		&& legacyStore.magic == ActionStoreMagic && legacyStore.version == 1
+		&& legacyStore.count <= ButtonManager::MaxActions;
 	preferences.end();
 
 	if (hasActionStore) {
@@ -150,6 +182,19 @@ void loadAssignments() {
 			if (validAction(store.actions[index])) actions[storedActionCount++] = store.actions[index];
 		}
 		rebuildAssignmentMasks();
+		return;
+	}
+	if (hasLegacyActionStore) {
+		for (uint8_t index = 0; index < legacyStore.count; ++index) {
+			const LegacyAction& legacy = legacyStore.actions[index];
+			ButtonManager::Action action = {
+				legacy.button, legacy.type, legacy.lane, legacy.slot, -1, ""
+			};
+			strncpy(action.parameter, legacy.parameter, sizeof(action.parameter) - 1);
+			if (validAction(action)) actions[storedActionCount++] = action;
+		}
+		rebuildAssignmentMasks();
+		if (!saveAssignments()) Serial.println("Failed to persist v1 footswitch action migration");
 		return;
 	}
 
@@ -160,7 +205,7 @@ void loadAssignments() {
 					|| storedActionCount >= ButtonManager::MaxActions) continue;
 				const ButtonManager::Action action = {
 					button, ButtonManager::ActionType::EffectToggle,
-					static_cast<int8_t>(lane), static_cast<int8_t>(slot), ""
+					static_cast<int8_t>(lane), static_cast<int8_t>(slot), -1, ""
 				};
 				actions[storedActionCount++] = action;
 			}
@@ -171,10 +216,10 @@ void loadAssignments() {
 	}
 }
 
-void dispatch(uint8_t button) {
+void dispatchShort(uint8_t button) {
 	if (pendingLearn.active) {
 		ButtonManager::Action action = {
-			button, pendingLearn.type, pendingLearn.lane, pendingLearn.slot, ""
+			button, pendingLearn.type, pendingLearn.lane, pendingLearn.slot, pendingLearn.track, ""
 		};
 		strncpy(action.parameter, pendingLearn.parameter, sizeof(action.parameter) - 1);
 		pendingLearn.active = false;
@@ -190,15 +235,22 @@ void dispatch(uint8_t button) {
 	for (uint8_t index = 0; index < storedActionCount; ++index) {
 		const ButtonManager::Action& action = actions[index];
 		if (action.button != button) continue;
-		String command = "toggle " + String(action.lane) + " " + String(action.slot);
-		if (action.type == ButtonManager::ActionType::EffectToggle) command += " enabled";
-		else command += " param " + String(action.parameter);
+		String command;
+		if (action.type == ButtonManager::ActionType::LooperCommand) {
+			command = "looper trigger " + String(action.track);
+		} else {
+			command = "toggle " + String(action.lane) + " " + String(action.slot);
+			if (action.type == ButtonManager::ActionType::EffectToggle) command += " enabled";
+			else command += " param " + String(action.parameter);
+		}
 		const DaisyBridge::Reply reply = DaisyBridge::transactCommand(command);
 		Serial.printf("Footswitch %u -> %s: %s\n", button + 1, command.c_str(),
 			reply.body.isEmpty() ? "no reply" : reply.body.c_str());
 		if (!reply.complete || reply.body.startsWith("ERR")) continue;
 		const int valuePosition = reply.body.indexOf('=');
-		if (action.type == ButtonManager::ActionType::EffectToggle) {
+		if (action.type == ButtonManager::ActionType::LooperCommand) {
+			continue;
+		} else if (action.type == ButtonManager::ActionType::EffectToggle) {
 			const bool enabled = valuePosition >= 0
 				&& reply.body.substring(valuePosition + 1).indexOf("true") >= 0;
 			BridgeServer::notifySlotChanged(action.lane, action.slot, enabled);
@@ -207,6 +259,30 @@ void dispatch(uint8_t button) {
 			BridgeServer::notifyEffectParameterChanged(
 				action.lane, action.slot, action.parameter, value);
 		}
+	}
+}
+
+bool dispatchLong(uint8_t button) {
+	bool dispatched = false;
+	for (uint8_t index = 0; index < storedActionCount; ++index) {
+		const ButtonManager::Action& action = actions[index];
+		if (action.button != button || action.type != ButtonManager::ActionType::LooperCommand) continue;
+		dispatched = true;
+		const String command = "looper clear " + String(action.track);
+		const DaisyBridge::Reply reply = DaisyBridge::transactCommand(command);
+		Serial.printf("Footswitch %u held -> %s: %s\n", button + 1, command.c_str(),
+			reply.body.isEmpty() ? "no reply" : reply.body.c_str());
+	}
+	return dispatched;
+}
+
+void dispatchLongPresses(uint32_t now) {
+	if (pendingLearn.active) return;
+	for (uint8_t button = 0; button < ButtonManager::ButtonCount; ++button) {
+		const uint8_t mask = 1u << button;
+		if ((stableState & mask) != 0 || longPressDispatched[button]
+			|| now - pressedSince[button] < LongPressMs) continue;
+		longPressDispatched[button] = dispatchLong(button);
 	}
 }
 
@@ -242,7 +318,12 @@ void pollButtons() {
 		stableState = candidate ? stableState | mask : stableState & ~mask;
 		if (!candidate) {
 			Serial.printf("Footswitch %u pressed\n", button + 1);
-			dispatch(button);
+			pressedSince[button] = now;
+			longPressDispatched[button] = false;
+		} else {
+			Serial.printf("Footswitch %u released\n", button + 1);
+			if (!longPressDispatched[button]) dispatchShort(button);
+			longPressDispatched[button] = false;
 		}
 	}
 }
@@ -287,6 +368,7 @@ void update() {
 	}
 	if (!expanderAvailable) return;
 	pollButtons();
+	dispatchLongPresses(now);
 
 	if (now - lastDiagnosticAt >= 500) {
 		lastDiagnosticAt = now;
@@ -311,8 +393,9 @@ bool actionAt(uint8_t index, Action& action) {
 }
 
 const char* actionTypeName(ActionType type) {
-	return type == ActionType::ParameterToggle
-		? "effect_parameter_toggle" : "effect_enabled_toggle";
+	if (type == ActionType::ParameterToggle) return "effect_parameter_toggle";
+	if (type == ActionType::LooperCommand) return "looper_command";
+	return "effect_enabled_toggle";
 }
 
 bool parseActionType(const String& name, ActionType& type) {
@@ -322,6 +405,10 @@ bool parseActionType(const String& name, ActionType& type) {
 	}
 	if (name == "effect_parameter_toggle" || name == "parameter_toggle") {
 		type = ActionType::ParameterToggle;
+		return true;
+	}
+	if (name == "looper_command") {
+		type = ActionType::LooperCommand;
 		return true;
 	}
 	return false;
@@ -378,24 +465,25 @@ bool isAssigned(uint8_t button, uint8_t lane, uint8_t slot) {
 
 bool addAssignment(uint8_t button, uint8_t lane, uint8_t slot) {
 	const Action action = {button, ActionType::EffectToggle,
-		static_cast<int8_t>(lane), static_cast<int8_t>(slot), ""};
+		static_cast<int8_t>(lane), static_cast<int8_t>(slot), -1, ""};
 	return addAction(action);
 }
 
 bool removeAssignment(uint8_t button, uint8_t lane, uint8_t slot) {
 	const Action action = {button, ActionType::EffectToggle,
-		static_cast<int8_t>(lane), static_cast<int8_t>(slot), ""};
+		static_cast<int8_t>(lane), static_cast<int8_t>(slot), -1, ""};
 	return removeAction(action);
 }
 
-bool startLearning(ActionType type, int8_t lane, int8_t slot, const char* parameter) {
-	Action action = {0, type, lane, slot, ""};
+bool startLearning(ActionType type, int8_t lane, int8_t slot, const char* parameter, int8_t track) {
+	Action action = {0, type, lane, slot, track, ""};
 	if (parameter) strncpy(action.parameter, parameter, sizeof(action.parameter) - 1);
 	if (!expanderAvailable || !validAction(action)) return false;
 	pendingLearn.active = true;
 	pendingLearn.type = type;
 	pendingLearn.lane = lane;
 	pendingLearn.slot = slot;
+	pendingLearn.track = track;
 	pendingLearn.parameter[0] = '\0';
 	strncpy(pendingLearn.parameter, action.parameter, sizeof(pendingLearn.parameter) - 1);
 	learnStartedAt = millis();

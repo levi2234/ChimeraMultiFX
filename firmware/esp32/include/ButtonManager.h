@@ -12,6 +12,7 @@ static constexpr uint8_t SclPin = 22;
 enum class ActionType : uint8_t {
 	EffectToggle = 0,
 	ParameterToggle = 1,
+	LooperCommand = 2,
 };
 
 struct Action {
@@ -19,6 +20,7 @@ struct Action {
 	ActionType type;
 	int8_t lane;
 	int8_t slot;
+	int8_t track;
 	char parameter[ParameterNameLength];
 };
 
@@ -27,6 +29,7 @@ struct LearnTarget {
 	ActionType type;
 	int8_t lane;
 	int8_t slot;
+	int8_t track;
 	char parameter[ParameterNameLength];
 };
 
@@ -47,7 +50,7 @@ uint32_t assignmentMask(uint8_t button);
 bool isAssigned(uint8_t button, uint8_t lane, uint8_t slot);
 bool addAssignment(uint8_t button, uint8_t lane, uint8_t slot);
 bool removeAssignment(uint8_t button, uint8_t lane, uint8_t slot);
-bool startLearning(ActionType type, int8_t lane, int8_t slot, const char* parameter = "");
+bool startLearning(ActionType type, int8_t lane, int8_t slot, const char* parameter = "", int8_t track = -1);
 inline bool startLearning(int8_t lane, int8_t slot) {
 	return startLearning(ActionType::EffectToggle, lane, slot);
 }

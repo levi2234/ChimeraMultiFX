@@ -81,15 +81,22 @@ export class CommandManager {
               value: Number(fields[5]),
             };
           } else if ((fields[1] === 'footswitch_action_assigned'
-            || fields[1] === 'footswitch_action_unassigned') && fields.length >= 6) {
-            bridgeEvent = {
-              type: fields[1],
-              button: Number(fields[2]),
-              typeName: fields[3],
-              lane: Number(fields[4]),
-              slot: Number(fields[5]),
-              parameter: fields[6] || '',
-            };
+            || fields[1] === 'footswitch_action_unassigned') && fields.length >= 5) {
+            bridgeEvent = fields[3] === 'looper_command'
+              ? {
+                type: fields[1],
+                button: Number(fields[2]),
+                typeName: fields[3],
+                track: Number(fields[4]),
+              }
+              : {
+                type: fields[1],
+                button: Number(fields[2]),
+                typeName: fields[3],
+                lane: Number(fields[4]),
+                slot: Number(fields[5]),
+                parameter: fields[6] || '',
+              };
           } else if ((fields[1] === 'footswitch_assigned' || fields[1] === 'footswitch_unassigned')
             && fields.length === 5) {
             bridgeEvent = {
@@ -104,14 +111,16 @@ export class CommandManager {
               lane: Number(fields[2]),
               slot: Number(fields[3]),
             };
-          } else if (fields[1] === 'footswitch_action_learn_started' && fields.length >= 5) {
-            bridgeEvent = {
-              type: fields[1],
-              typeName: fields[2],
-              lane: Number(fields[3]),
-              slot: Number(fields[4]),
-              parameter: fields[5] || '',
-            };
+          } else if (fields[1] === 'footswitch_action_learn_started' && fields.length >= 4) {
+            bridgeEvent = fields[2] === 'looper_command'
+              ? { type: fields[1], typeName: fields[2], track: Number(fields[3]) }
+              : {
+                type: fields[1],
+                typeName: fields[2],
+                lane: Number(fields[3]),
+                slot: Number(fields[4]),
+                parameter: fields[5] || '',
+              };
           } else if (fields[1] === 'footswitch_learn_cancelled') {
             bridgeEvent = { type: fields[1] };
           }
@@ -213,6 +222,9 @@ export class CommandManager {
   tempo() { return this.json('tempo'); }
   tapTempo() { return this.json('tempo tap'); }
   setTempo(bpm) { return this.json(`tempo set ${bpm}`); }
+  looperStatus(options) { return this.json('looper status', options); }
+  looperTrigger(track) { return this.send(`looper trigger ${track}`); }
+  looperClear(track) { return this.send(`looper clear ${track}`); }
   add(lane, effect) { return this.send(`add ${lane} ${effect}`); }
   insert(lane, slot, effect) { return this.send(`insert ${lane} ${slot} ${effect}`); }
   remove(lane, slot) { return this.send(`remove ${lane} ${slot}`); }

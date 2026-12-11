@@ -242,9 +242,13 @@ void handleFootswitchesGet() {
 		+ ",\"rawPressedMask\":" + String(ButtonManager::rawPressedMask())
 		+ ",\"readErrors\":" + String(ButtonManager::readErrorCount())
 		+ ",\"learning\":{\"active\":" + String(learn.active ? "true" : "false")
-		+ ",\"type\":\"" + ButtonManager::actionTypeName(learn.type) + "\""
-		+ ",\"lane\":" + String(learn.lane) + ",\"slot\":" + String(learn.slot)
-		+ ",\"parameter\":\"" + String(learn.parameter) + "\"}"
+		+ ",\"type\":\"" + ButtonManager::actionTypeName(learn.type) + "\"";
+	if (learn.type == ButtonManager::ActionType::LooperCommand) {
+		response += ",\"track\":" + String(learn.track);
+	} else {
+		response += ",\"lane\":" + String(learn.lane) + ",\"slot\":" + String(learn.slot);
+	}
+	response += ",\"parameter\":\"" + String(learn.parameter) + "\"}"
 		+ ",\"actions\":[";
 	bool firstAction = true;
 	for (uint8_t index = 0; index < ButtonManager::actionCount(); ++index) {
@@ -253,8 +257,12 @@ void handleFootswitchesGet() {
 		if (!firstAction) response += ',';
 		firstAction = false;
 		response += "{\"button\":" + String(action.button) + ",\"type\":\""
-			+ ButtonManager::actionTypeName(action.type) + "\",\"lane\":" + String(action.lane)
-			+ ",\"slot\":" + String(action.slot);
+			+ ButtonManager::actionTypeName(action.type) + "\"";
+		if (action.type == ButtonManager::ActionType::LooperCommand) {
+			response += ",\"track\":" + String(action.track);
+		} else {
+			response += ",\"lane\":" + String(action.lane) + ",\"slot\":" + String(action.slot);
+		}
 		if (action.type == ButtonManager::ActionType::ParameterToggle) {
 			response += ",\"parameter\":\"" + String(action.parameter) + "\"";
 		}
@@ -304,9 +312,14 @@ bool copyActionParameter(ButtonManager::ActionType type, ButtonManager::Action& 
 }
 
 bool validateActionTarget(const ButtonManager::Action& action) {
-	String command = "validate " + String(action.lane) + " " + String(action.slot);
-	if (action.type == ButtonManager::ActionType::EffectToggle) command += " enabled";
-	else command += " param " + String(action.parameter);
+	String command;
+	if (action.type == ButtonManager::ActionType::LooperCommand) {
+		command = "looper status";
+	} else {
+		command = "validate " + String(action.lane) + " " + String(action.slot);
+		if (action.type == ButtonManager::ActionType::EffectToggle) command += " enabled";
+		else command += " param " + String(action.parameter);
+	}
 	const DaisyBridge::Reply reply = DaisyBridge::transactCommand(command);
 	if (!reply.complete) {
 		server->send(503, "application/json", "{\"error\":\"daisy_unavailable\"}");
@@ -321,15 +334,12 @@ bool validateActionTarget(const ButtonManager::Action& action) {
 
 void handleFootswitchesAssign() {
 	sendCorsHeaders();
-	if (!server->hasArg("button") || !server->hasArg("lane") || !server->hasArg("slot")) {
+	if (!server->hasArg("button")) {
 		server->send(400, "application/json", "{\"error\":\"missing_assignment_parameter\"}");
 		return;
 	}
 	int button;
-	int lane;
-	int slot;
-	if (!parseFootswitchNumber("button", ButtonManager::ButtonCount - 1, button)
-		|| !parseFootswitchNumber("lane", 3, lane) || !parseFootswitchNumber("slot", 7, slot)) {
+	if (!parseFootswitchNumber("button", ButtonManager::ButtonCount - 1, button)) {
 		server->send(400, "application/json", "{\"error\":\"invalid_assignment_parameter\"}");
 		return;
 	}
@@ -338,8 +348,19 @@ void handleFootswitchesAssign() {
 		server->send(400, "application/json", "{\"error\":\"invalid_action_type\"}");
 		return;
 	}
+	int lane = -1;
+	int slot = -1;
+	int track = -1;
+	const bool validTarget = type == ButtonManager::ActionType::LooperCommand
+		? parseFootswitchNumber("track", 2, track)
+		: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
+	if (!validTarget) {
+		server->send(400, "application/json", "{\"error\":\"invalid_assignment_parameter\"}");
+		return;
+	}
 	ButtonManager::Action action = {
-		static_cast<uint8_t>(button), type, static_cast<int8_t>(lane), static_cast<int8_t>(slot), ""
+		static_cast<uint8_t>(button), type, static_cast<int8_t>(lane), static_cast<int8_t>(slot),
+		static_cast<int8_t>(track), ""
 	};
 	if (!copyActionParameter(type, action)) {
 		server->send(400, "application/json", "{\"error\":\"invalid_action_parameter\"}");
@@ -356,15 +377,12 @@ void handleFootswitchesAssign() {
 
 void handleFootswitchesUnassign() {
 	sendCorsHeaders();
-	if (!server->hasArg("button") || !server->hasArg("lane") || !server->hasArg("slot")) {
+	if (!server->hasArg("button")) {
 		server->send(400, "application/json", "{\"error\":\"missing_assignment_parameter\"}");
 		return;
 	}
 	int button;
-	int lane;
-	int slot;
-	if (!parseFootswitchNumber("button", ButtonManager::ButtonCount - 1, button)
-		|| !parseFootswitchNumber("lane", 3, lane) || !parseFootswitchNumber("slot", 7, slot)) {
+	if (!parseFootswitchNumber("button", ButtonManager::ButtonCount - 1, button)) {
 		server->send(400, "application/json", "{\"error\":\"invalid_assignment_parameter\"}");
 		return;
 	}
@@ -373,8 +391,19 @@ void handleFootswitchesUnassign() {
 		server->send(400, "application/json", "{\"error\":\"invalid_action_type\"}");
 		return;
 	}
+	int lane = -1;
+	int slot = -1;
+	int track = -1;
+	const bool validTarget = type == ButtonManager::ActionType::LooperCommand
+		? parseFootswitchNumber("track", 2, track)
+		: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
+	if (!validTarget) {
+		server->send(400, "application/json", "{\"error\":\"invalid_assignment_parameter\"}");
+		return;
+	}
 	ButtonManager::Action action = {
-		static_cast<uint8_t>(button), type, static_cast<int8_t>(lane), static_cast<int8_t>(slot), ""
+		static_cast<uint8_t>(button), type, static_cast<int8_t>(lane), static_cast<int8_t>(slot),
+		static_cast<int8_t>(track), ""
 	};
 	if (!copyActionParameter(type, action)) {
 		server->send(400, "application/json", "{\"error\":\"invalid_action_parameter\"}");
@@ -390,23 +419,23 @@ void handleFootswitchesUnassign() {
 
 void handleFootswitchLearnStart() {
 	sendCorsHeaders();
-	if (!server->hasArg("lane") || !server->hasArg("slot")) {
-		server->send(400, "application/json", "{\"error\":\"missing_learn_parameter\"}");
-		return;
-	}
-	int lane;
-	int slot;
-	if (!parseFootswitchNumber("lane", 3, lane) || !parseFootswitchNumber("slot", 7, slot)) {
-		server->send(400, "application/json", "{\"error\":\"invalid_learn_parameter\"}");
-		return;
-	}
 	ButtonManager::ActionType type = ButtonManager::ActionType::EffectToggle;
 	if (server->hasArg("type") && !ButtonManager::parseActionType(server->arg("type"), type)) {
 		server->send(400, "application/json", "{\"error\":\"invalid_action_type\"}");
 		return;
 	}
+	int lane = -1;
+	int slot = -1;
+	int track = -1;
+	const bool validTarget = type == ButtonManager::ActionType::LooperCommand
+		? parseFootswitchNumber("track", 2, track)
+		: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
+	if (!validTarget) {
+		server->send(400, "application/json", "{\"error\":\"invalid_learn_parameter\"}");
+		return;
+	}
 	ButtonManager::Action action = {
-		0, type, static_cast<int8_t>(lane), static_cast<int8_t>(slot), ""
+		0, type, static_cast<int8_t>(lane), static_cast<int8_t>(slot), static_cast<int8_t>(track), ""
 	};
 	if (!copyActionParameter(type, action)) {
 		server->send(400, "application/json", "{\"error\":\"invalid_action_parameter\"}");
@@ -417,7 +446,7 @@ void handleFootswitchLearnStart() {
 		return;
 	}
 	if (!validateActionTarget(action)) return;
-	if (!ButtonManager::startLearning(type, lane, slot, action.parameter)) {
+	if (!ButtonManager::startLearning(type, lane, slot, action.parameter, track)) {
 		server->send(400, "application/json", "{\"error\":\"invalid_learn_target\"}");
 		return;
 	}
@@ -490,12 +519,20 @@ bool validPresetDocument(const String& body, const String& requestedId) {
 	JsonArrayConst actions = root[actionsKey].as<JsonArrayConst>();
 	if (actions.size() > ButtonManager::MaxActions) return false;
 	for (JsonObjectConst action : actions) {
-		if (!action["button"].is<int>() || !action["lane"].is<int>() || !action["slot"].is<int>()) return false;
+		if (!action["button"].is<int>()) return false;
 		const int button = action["button"];
+		if (button < 0 || button >= ButtonManager::ButtonCount) return false;
+		if (schemaVersion == 2 && action["type"].is<const char*>()
+			&& String(action["type"].as<const char*>()) == "looper_command") {
+			if (!action["track"].is<int>()) return false;
+			const int track = action["track"];
+			if (track < 0 || track >= 3) return false;
+			continue;
+		}
+		if (!action["lane"].is<int>() || !action["slot"].is<int>()) return false;
 		const int lane = action["lane"];
 		const int slot = action["slot"];
-		if (button < 0 || button >= ButtonManager::ButtonCount || lane < 0 || lane >= 4
-			|| slot < 0 || slot >= 8) return false;
+		if (lane < 0 || lane >= 4 || slot < 0 || slot >= 8) return false;
 		JsonArrayConst effects = lanes[lane]["effects"].as<JsonArrayConst>();
 		if (slot >= static_cast<int>(effects.size())) return false;
 		if (schemaVersion == 1) continue;
@@ -689,8 +726,12 @@ void notifyEffectParameterChanged(uint8_t lane, uint8_t slot, const char* parame
 void notifyFootswitchActionAssigned(const ButtonManager::Action& action) {
 	if (!webSocket) return;
 	String event = "EVENT footswitch_action_assigned " + String(action.button) + " "
-		+ ButtonManager::actionTypeName(action.type) + " " + String(action.lane) + " "
-		+ String(action.slot);
+		+ ButtonManager::actionTypeName(action.type) + " ";
+	if (action.type == ButtonManager::ActionType::LooperCommand) {
+		event += String(action.track);
+	} else {
+		event += String(action.lane) + " " + String(action.slot);
+	}
 	if (action.type == ButtonManager::ActionType::ParameterToggle) {
 		event += " " + String(action.parameter);
 	}
@@ -729,8 +770,12 @@ namespace BridgeServer {
 void notifyFootswitchActionUnassigned(const ButtonManager::Action& action) {
 	if (!webSocket) return;
 	String event = "EVENT footswitch_action_unassigned " + String(action.button) + " "
-		+ ButtonManager::actionTypeName(action.type) + " " + String(action.lane) + " "
-		+ String(action.slot);
+		+ ButtonManager::actionTypeName(action.type) + " ";
+	if (action.type == ButtonManager::ActionType::LooperCommand) {
+		event += String(action.track);
+	} else {
+		event += String(action.lane) + " " + String(action.slot);
+	}
 	if (action.type == ButtonManager::ActionType::ParameterToggle) {
 		event += " " + String(action.parameter);
 	}
@@ -743,8 +788,12 @@ void notifyFootswitchActionUnassigned(const ButtonManager::Action& action) {
 void notifyFootswitchActionLearnStarted(const ButtonManager::LearnTarget& target) {
 	if (!webSocket) return;
 	String event = "EVENT footswitch_action_learn_started "
-		+ String(ButtonManager::actionTypeName(target.type)) + " " + String(target.lane)
-		+ " " + String(target.slot);
+		+ String(ButtonManager::actionTypeName(target.type)) + " ";
+	if (target.type == ButtonManager::ActionType::LooperCommand) {
+		event += String(target.track);
+	} else {
+		event += String(target.lane) + " " + String(target.slot);
+	}
 	if (target.type == ButtonManager::ActionType::ParameterToggle) {
 		event += " " + String(target.parameter);
 	}

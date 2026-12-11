@@ -7,11 +7,13 @@ export function Header({
   tempo,
   busy,
   activePreset,
+  looperOpen,
   presetsOpen,
   settingsOpen,
   onTapTempo,
   onSetTempo,
   onPresets,
+  onLooper,
   onRefresh,
   onSettings,
 }) {
@@ -41,6 +43,16 @@ export function Header({
         onTap={onTapTempo}
         onSet={onSetTempo}
       />
+      <button
+        class={`looper-action ${looperOpen ? 'is-active' : ''}`}
+        type="button"
+        onClick={onLooper}
+        title="Open three track looper"
+        aria-label="Open three track looper"
+        aria-pressed={looperOpen}
+      >
+        <span aria-hidden="true">∞</span>
+      </button>
       <button
         class={`settings-action ${settingsOpen ? 'is-active' : ''}`}
         type="button"

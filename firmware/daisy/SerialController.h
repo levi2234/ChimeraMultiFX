@@ -7,6 +7,7 @@
 #include "include/core/EffectRegistry.h"
 #include "include/core/SerialResponseBuilder.h"
 #include "include/core/TempoClock.h"
+#include "include/core/ThreeTrackLooper.h"
 
 #include <cstring>
 #include <cstdio>
@@ -39,6 +40,7 @@
 //   info                                     → system capabilities as JSON
 //   effect <effect>                          → effect parameter metadata as JSON
 //   tempo [tap|set <bpm>]                    → read or update the global tempo
+//   looper [status|trigger <track>|clear <track>]
 //   ping                                     → protocol/link test
 //   dfu                                      → reboot into STM32 DFU bootloader
 //   reset                                    → software-reset the Daisy Seed
@@ -59,9 +61,11 @@ public:
               TempoClock* tempo,
               float sample_rate,
               daisy::UsbHandle* usb = nullptr,
-              daisy::UartHandler* uart = nullptr) {
+              daisy::UartHandler* uart = nullptr,
+              ThreeTrackLooper* looper = nullptr) {
         router_ = router;
         tempo_ = tempo;
+          looper_ = looper;
         sample_rate_ = sample_rate;
         usb_ = usb;
         uart_ = uart;
@@ -210,6 +214,7 @@ private:
 
     Router* router_ = nullptr;
     TempoClock* tempo_ = nullptr;
+    ThreeTrackLooper* looper_ = nullptr;
     float   sample_rate_ = 48000.f;
     daisy::UsbHandle* usb_ = nullptr;
     daisy::UartHandler* uart_ = nullptr;
@@ -318,6 +323,7 @@ private:
         else if (strcmp(tokens[0], "cpu_usage") == 0)  CmdCpuUsage();
         else if (strcmp(tokens[0], "audio_rate") == 0) CmdAudioRate();
         else if (strcmp(tokens[0], "tempo") == 0) CmdTempo(tokens, n);
+        else if (strcmp(tokens[0], "looper") == 0) CmdLooper(tokens, n);
         else if (strcmp(tokens[0], "storage") == 0) CmdStorage(tokens, n);
         else if (strcmp(tokens[0], "reset") == 0)  CmdReset();
         else Reply("ERR unknown command\n");
@@ -698,6 +704,61 @@ private:
         SendBuffer(json_buf_, pos);
     }
 
+    void CmdLooper(char** t, int n) {
+        if (!looper_) {
+            Reply("ERR looper unavailable\n");
+            return;
+        }
+        if (n == 1 || strcmp(t[1], "status") == 0) {
+            ThreeTrackLooper::TrackStatus status[ThreeTrackLooper::TrackCount];
+            uint32_t master_length = 0;
+            uint32_t transport_position = 0;
+            {
+                daisy::ScopedIrqBlocker block;
+                for (uint8_t track = 0; track < ThreeTrackLooper::TrackCount; ++track) {
+                    status[track] = looper_->GetStatus(track);
+                }
+                master_length = looper_->GetMasterLength();
+                transport_position = looper_->GetTransportPosition();
+            }
+            int pos = 0;
+            Append(json_buf_, JSON_BUF_LEN, pos,
+                   "{\"max_seconds\":60,\"master_length_frames\":%lu,\"transport_position_frames\":%lu,\"tracks\":[",
+                   static_cast<unsigned long>(master_length),
+                   static_cast<unsigned long>(transport_position));
+            for (uint8_t track = 0; track < ThreeTrackLooper::TrackCount; ++track) {
+                if (track > 0) Append(json_buf_, JSON_BUF_LEN, pos, ",");
+                Append(json_buf_, JSON_BUF_LEN, pos,
+                       "{\"track\":%u,\"state\":\"%s\",\"length_frames\":%lu,\"position_frames\":%lu,\"length_seconds\":",
+                       track,
+                       ThreeTrackLooper::StateName(status[track].state),
+                       static_cast<unsigned long>(status[track].length_frames),
+                       static_cast<unsigned long>(status[track].position_frames));
+                AppendFloat(json_buf_, JSON_BUF_LEN, pos, status[track].length_seconds, 3);
+                Append(json_buf_, JSON_BUF_LEN, pos, "}");
+            }
+            Append(json_buf_, JSON_BUF_LEN, pos, "]}\n");
+            SendBuffer(json_buf_, pos);
+            return;
+        }
+        if (n < 3 || (strcmp(t[1], "trigger") != 0 && strcmp(t[1], "clear") != 0)) {
+            Reply("ERR usage: looper [status|trigger <track>|clear <track>]\n");
+            return;
+        }
+        const int track = atoi(t[2]);
+        if (track < 0 || track >= ThreeTrackLooper::TrackCount) {
+            Reply("ERR invalid looper track %d\n", track);
+            return;
+        }
+        {
+            daisy::ScopedIrqBlocker block;
+            if (strcmp(t[1], "trigger") == 0) looper_->Trigger(static_cast<uint8_t>(track));
+            else looper_->Clear(static_cast<uint8_t>(track));
+        }
+        const ThreeTrackLooper::TrackStatus status = looper_->GetStatus(static_cast<uint8_t>(track));
+        Reply("OK looper track %d %s\n", track, ThreeTrackLooper::StateName(status.state));
+    }
+
     void EmitParams(char* out, int max, int& pos, Effect* effect) {
         SerialResponseBuilder::EmitParams(out, max, pos, effect);
     }
@@ -732,7 +793,7 @@ private:
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
+             "\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"looper\",\"looper status\",\"looper trigger\",\"looper clear\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);
     }
 

@@ -8,19 +8,25 @@ import {
 } from '../protocol/SystemApi.js';
 
 const ENABLE_TOGGLE = 'effect_enabled_toggle';
-const NO_LEARNING = { active: false, type: ENABLE_TOGGLE, lane: -1, slot: -1, parameter: '' };
+const LOOPER_COMMAND = 'looper_command';
+const NO_LEARNING = { active: false, type: ENABLE_TOGGLE, lane: -1, slot: -1, track: -1, parameter: '' };
 const normalizeAction = (action) => ({
   button: action.button,
   type: action.typeName || (String(action.type || '').startsWith('footswitch_') ? ENABLE_TOGGLE : action.type) || ENABLE_TOGGLE,
-  lane: action.lane,
-  slot: action.slot,
+  ...(action.typeName === LOOPER_COMMAND || action.type === LOOPER_COMMAND
+    ? { track: action.track }
+    : { lane: action.lane, slot: action.slot }),
   ...(action.parameter ? { parameter: action.parameter } : {}),
 });
-const actionKey = ({ button, type = ENABLE_TOGGLE, lane, slot, parameter = '' }) => (
-  `${button}:${type}:${lane}:${slot}:${parameter}`
+const actionKey = ({ button, type = ENABLE_TOGGLE, lane, slot, track, parameter = '' }) => (
+  type === LOOPER_COMMAND
+    ? `${button}:${type}:track:${track}`
+    : `${button}:${type}:${lane}:${slot}:${parameter}`
 );
-const sameTarget = (left, right) => left.type === right.type && left.lane === right.lane
-  && left.slot === right.slot && (left.parameter || '') === (right.parameter || '');
+const sameTarget = (left, right) => left.type === right.type && (left.type === LOOPER_COMMAND
+  ? left.track === right.track
+  : left.lane === right.lane && left.slot === right.slot
+    && (left.parameter || '') === (right.parameter || ''));
 
 function normalizeState(state) {
   const actions = (state.actions || state.assignments || []).map(normalizeAction);
@@ -137,7 +143,14 @@ export function useFootswitches(commands, showError) {
     if (event.type === 'footswitch_action_learn_started' || event.type === 'footswitch_learn_started') {
       setFootswitches((current) => ({
         ...current,
-        learning: { active: true, type: event.typeName || ENABLE_TOGGLE, lane: event.lane, slot: event.slot, parameter: event.parameter || '' },
+        learning: {
+          active: true,
+          type: event.typeName || ENABLE_TOGGLE,
+          lane: event.lane,
+          slot: event.slot,
+          track: event.track,
+          parameter: event.parameter || '',
+        },
       }));
       return;
     }

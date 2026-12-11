@@ -9,6 +9,7 @@
 #include "SerialController.h"
 #include "include/core/DaisyStorage.h"
 #include "include/core/TempoClock.h"
+#include "include/core/ThreeTrackLooper.h"
 
 using namespace daisy;
 
@@ -18,6 +19,7 @@ using namespace daisy;
 static DaisySeed hw;
 static Router router; // Audio routing engine that manages lanes and effects
 static TempoClock tempo;
+static ThreeTrackLooper looper;
 static SerialController serial; // UART command interface that allows dynamic control of the router and effects
 static UartHandler esp_uart;
 static uint8_t esp_uart_rx_dma_buffer[SerialController::UART_RX_DMA_BUFFER_LEN];
@@ -68,8 +70,9 @@ void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, s
 
     for (size_t i = 0; i < size; i++) {
         auto result = router.Process(in[0][i], in[1][i]);
-        out[0][i] = result.out1;
-        out[1][i] = result.out2;
+        auto looped = looper.Process(result.out1, result.out2);
+        out[0][i] = looped.left;
+        out[1][i] = looped.right;
     }
 
     tempo.Advance(size);
@@ -84,6 +87,7 @@ int main(void) {
     hw.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     float sr = hw.AudioSampleRate();
     tempo.Init(sr);
+    looper.Init(sr);
     router.lanes[0].input = InputSource::In_2;
 
     DaisyStorage::Init();
@@ -100,7 +104,7 @@ int main(void) {
     esp_uart_config.pin_config.rx = seed::D14; // Physical pin 15 / PB7 / USART1_RX, wire from ESP32 GPIO17 TX
     esp_uart.Init(esp_uart_config);
 
-    serial.Init(&router, &tempo, sr, &hw.usb_handle, &esp_uart);
+    serial.Init(&router, &tempo, sr, &hw.usb_handle, &esp_uart, &looper);
     ApplyStorageStatus();
     serial.SetStorageRefreshCallback(RefreshStorageStatus);
     serial.SetStorageFormatCallback(FormatStorage);

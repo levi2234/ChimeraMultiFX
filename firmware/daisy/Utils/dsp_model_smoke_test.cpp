@@ -14,6 +14,7 @@
 #include "../include/effects/filter/QTron.h"
 #include "../include/core/TempoClock.h"
 #include "../include/core/EffectRegistry.h"
+#include "../include/core/ThreeTrackLooper.h"
 #include "../Router.h"
 #include <cassert>
 #include <cmath>
@@ -71,6 +72,114 @@ void CheckRouterTempoPropagation() {
 	assert(first.updates == 1 && second.updates == 1);
 	assert(first.last_bpm == 137.0f && second.last_bpm == 137.0f);
 	assert(first.restarted && second.restarted);
+}
+
+void CheckThreeTrackLooper() {
+	ThreeTrackLooper looper;
+	looper.Init(SAMPLE_RATE);
+
+	auto dry = looper.Process(0.25f, -0.5f);
+	assert(dry.left == 0.25f && dry.right == -0.5f);
+	assert(looper.GetStatus(0).state == ThreeTrackLooper::State::Empty);
+
+	assert(looper.Trigger(0));
+	assert(looper.GetStatus(0).state == ThreeTrackLooper::State::Recording);
+	assert(!looper.Trigger(1));
+	const float recorded_left[] = {0.125f, 0.25f, -0.375f, 0.5f};
+	const float recorded_right[] = {-0.5f, 0.375f, -0.25f, 0.125f};
+	for (int frame = 0; frame < 4; ++frame) {
+		auto output = looper.Process(recorded_left[frame], recorded_right[frame]);
+		assert(output.left == recorded_left[frame]);
+		assert(output.right == recorded_right[frame]);
+	}
+	assert(looper.Trigger(0));
+	auto status = looper.GetStatus(0);
+	assert(status.state == ThreeTrackLooper::State::Playing);
+	assert(status.length_frames == 4 && status.position_frames == 0);
+
+	for (int frame = 0; frame < 8; ++frame) {
+		auto output = looper.Process(0.0f, 0.0f);
+		const int source = frame % 4;
+		assert(fabsf(output.left - recorded_left[source]) <= (1.0f / 32768.0f));
+		assert(fabsf(output.right - recorded_right[source]) <= (1.0f / 32768.0f));
+	}
+
+	assert(looper.Trigger(0));
+	status = looper.GetStatus(0);
+	assert(status.state == ThreeTrackLooper::State::Paused);
+	const uint32_t paused_position = status.position_frames;
+	dry = looper.Process(0.2f, -0.2f);
+	assert(dry.left == 0.2f && dry.right == -0.2f);
+	assert(looper.GetStatus(0).position_frames == (paused_position + 1) % 4);
+	assert(looper.Trigger(0));
+	assert(looper.GetStatus(0).state == ThreeTrackLooper::State::Playing);
+
+	looper.Init(SAMPLE_RATE);
+	assert(looper.Trigger(0));
+	looper.Process(0.1f, -0.1f);
+	assert(looper.Trigger(0));
+	assert(looper.Trigger(1));
+	assert(looper.GetStatus(1).state == ThreeTrackLooper::State::Armed);
+	looper.Process(0.2f, -0.2f);
+	assert(looper.GetStatus(1).state == ThreeTrackLooper::State::Playing);
+	assert(looper.Trigger(2));
+	looper.Process(0.3f, -0.3f);
+	assert(looper.GetStatus(2).state == ThreeTrackLooper::State::Playing);
+	auto mixed = looper.Process(0.05f, -0.05f);
+	assert(fabsf(mixed.left - 0.65f) < 0.0001f);
+	assert(fabsf(mixed.right + 0.65f) < 0.0001f);
+	assert(looper.Clear(1));
+	assert(looper.GetStatus(1).state == ThreeTrackLooper::State::Empty);
+	assert(looper.GetStatus(0).state == ThreeTrackLooper::State::Playing);
+	assert(looper.GetStatus(2).state == ThreeTrackLooper::State::Playing);
+	mixed = looper.Process(0.05f, -0.05f);
+	assert(fabsf(mixed.left - 0.45f) < 0.0001f);
+	assert(fabsf(mixed.right + 0.45f) < 0.0001f);
+	assert(std::isfinite(mixed.left) && std::isfinite(mixed.right));
+
+	looper.Init(SAMPLE_RATE);
+	assert(looper.Trigger(0));
+	for (int frame = 0; frame < 4; ++frame) looper.Process(0.1f * (frame + 1), 0.0f);
+	assert(looper.Trigger(0));
+	looper.Process(0.0f, 0.0f);
+	assert(looper.GetStatus(0).position_frames == 1);
+	assert(looper.Trigger(1));
+	assert(looper.GetStatus(1).state == ThreeTrackLooper::State::Armed);
+	for (int frame = 0; frame < 3; ++frame) looper.Process(0.0f, 0.0f);
+	assert(looper.GetStatus(1).state == ThreeTrackLooper::State::Armed);
+	const float synchronized_track[] = {0.5f, 0.6f, 0.7f, 0.8f};
+	looper.Process(synchronized_track[0], 0.0f);
+	assert(looper.Trigger(1));
+	for (int frame = 1; frame < 4; ++frame) looper.Process(synchronized_track[frame], 0.0f);
+	status = looper.GetStatus(1);
+	assert(status.state == ThreeTrackLooper::State::Playing);
+	assert(status.length_frames == 4 && status.position_frames == 0);
+	mixed = looper.Process(0.0f, 0.0f);
+	assert(fabsf(mixed.left - 0.6f) <= (2.0f / 32768.0f));
+	mixed = looper.Process(0.0f, 0.0f);
+	assert(fabsf(mixed.left - 0.2f) <= (2.0f / 32768.0f));
+	assert(looper.Clear(0));
+	assert(looper.GetStatus(1).length_frames == 4);
+	assert(looper.Clear(1));
+	assert(looper.Trigger(2));
+	looper.Process(0.2f, 0.0f);
+	looper.Process(0.3f, 0.0f);
+	assert(looper.Trigger(2));
+	assert(looper.GetStatus(2).length_frames == 2);
+
+	looper.Init(SAMPLE_RATE);
+	assert(looper.Trigger(2));
+	for (uint32_t frame = 0; frame < ThreeTrackLooper::MaxFrames; ++frame) {
+		looper.Process(0.0f, 0.0f);
+	}
+	status = looper.GetStatus(2);
+	assert(status.state == ThreeTrackLooper::State::Playing);
+	assert(status.length_frames == ThreeTrackLooper::MaxFrames);
+	assert(status.position_frames == 0);
+	looper.Process(0.0f, 0.0f);
+	assert(looper.GetStatus(2).position_frames == 1);
+	assert(!looper.Trigger(ThreeTrackLooper::TrackCount));
+	assert(!looper.Clear(ThreeTrackLooper::TrackCount));
 }
 
 template <typename EffectType>
@@ -970,6 +1079,7 @@ int main() {
 	CheckTempoClock();
 	CheckKillSwitch();
 	CheckTuner();
+	CheckThreeTrackLooper();
 	CheckRouterActivation();
 	CheckRouterTempoPropagation();
 	TubeScreamer tube_screamer;

@@ -43,10 +43,13 @@ function footswitchParameters(button, laneOrAction, slot) {
     : { lane: laneOrAction, slot, type: 'effect_enabled_toggle' };
   const parameters = new URLSearchParams({
     button,
-    lane: action.lane,
-    slot: action.slot,
     type: action.type || 'effect_enabled_toggle',
   });
+  if (action.type === 'looper_command') parameters.set('track', action.track);
+  else {
+    parameters.set('lane', action.lane);
+    parameters.set('slot', action.slot);
+  }
   if (action.parameter) parameters.set('parameter', action.parameter);
   return parameters;
 }

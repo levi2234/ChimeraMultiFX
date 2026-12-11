@@ -26,8 +26,8 @@
 .tempo-entry { display: flex; height: 49px; min-width: 86px; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; border: 1px solid var(--violet); border-radius: 19px; background: color-mix(in srgb, var(--violet) 13%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 16%, transparent); }
 .tempo-entry input { width: 48px; padding: 3px 2px; border: 0; border-bottom: 1px solid var(--violet); outline: 0; background: transparent; color: var(--ink); font-family: inherit; font-size: 1rem; font-weight: 750; line-height: 1; text-align: center; }
 .tempo-entry span { font-size: .55rem; font-weight: 750; letter-spacing: .08em; }
-.settings-action { display: grid; flex: 0 0 49px; width: 49px; height: 49px; place-items: center; border: 1px solid var(--border); border-radius: 19px; background: #f3f1ec99; color: var(--ink); transition: border-color .15s ease, background .15s ease, transform .15s ease; }
-.settings-action span { font-size: 1.3rem; line-height: 1; }
-.settings-action:hover, .settings-action.is-active { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 13%, var(--surface)); }
+.settings-action, .looper-action { display: grid; flex: 0 0 49px; width: 49px; height: 49px; place-items: center; border: 1px solid var(--border); border-radius: 19px; background: #f3f1ec99; color: var(--ink); transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.settings-action span, .looper-action span { font-size: 1.3rem; line-height: 1; }
+.settings-action:hover, .settings-action.is-active, .looper-action:hover, .looper-action.is-active { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 13%, var(--surface)); }
 .settings-action.is-active span { transform: rotate(24deg); }
 

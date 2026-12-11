@@ -6,6 +6,7 @@
 @import './styles/effect-library.css';
 @import './styles/parameters.css';
 @import './styles/presets.css';
+@import './styles/looper.css';
 @import './styles/routing.css';
 @import './styles/feedback.css';
 @import './styles/responsive.css';

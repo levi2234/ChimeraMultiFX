@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { GridSystem } from './components/GridSystem.jsx';
 import { Header } from './components/Header.jsx';
-import { EffectLibrarySheet, ParameterSheet, PresetSheet, RouteSheet, SettingsSheet, TunerSheet } from './components/Sheets.jsx';
+import { EffectLibrarySheet, LooperSheet, ParameterSheet, PresetSheet, RouteSheet, SettingsSheet, TunerSheet } from './components/Sheets.jsx';
 import { useFootswitches } from './hooks/useFootswitches.js';
 import { CommandManager } from './protocol/CommandManager.js';
 import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
@@ -22,6 +22,12 @@ const FALLBACK_INFO = {
 const FALLBACK_EFFECTS = ['compressor', 'eq', 'chorus', 'tremolo'];
 const MAX_FOOTSWITCH_ACTIONS = 48;
 const MAX_ACTION_PARAMETER_LENGTH = 23;
+const EMPTY_LOOPER = {
+  max_seconds: 60,
+  tracks: Array.from({ length: 3 }, (_, track) => ({
+    track, state: 'empty', length_frames: 0, position_frames: 0, length_seconds: 0,
+  })),
+};
 
 function sameEffect(a, b) {
   return a && b && a.lane === b.lane && a.slot === b.slot;
@@ -96,7 +102,14 @@ function validatePreset(preset, capabilities) {
   if (footswitchActions.length > MAX_FOOTSWITCH_ACTIONS) {
     throw new Error('Preset has too many footswitch actions');
   }
-  footswitchActions.forEach(({ button, type, lane, slot, parameter }) => {
+  footswitchActions.forEach(({ button, type, lane, slot, track, parameter }) => {
+    if (type === 'looper_command') {
+      if (!Number.isInteger(button) || button < 0 || button > 3
+        || !Number.isInteger(track) || track < 0 || track > 2) {
+        throw new Error('Invalid looper footswitch assignment');
+      }
+      return;
+    }
     const targetEffect = preset.lanes[lane]?.effects?.[slot];
     if (!Number.isInteger(button) || button < 0 || button > 3 || !Number.isInteger(lane)
       || lane < 0 || lane >= capabilities.max_lanes || !Number.isInteger(slot)
@@ -128,6 +141,7 @@ export function AppController() {
   const [lanes, setLanes] = useState(FALLBACK_LANES);
   const [cpuUsage, setCpuUsage] = useState(null);
   const [tempo, setTempo] = useState({ bpm: 120, ms_per_beat: 500, tap_count: 0 });
+  const [looper, setLooper] = useState(EMPTY_LOOPER);
   const [metadata, setMetadata] = useState({});
   const [telemetry, setTelemetry] = useState({});
   const [connection, setConnection] = useState('offline');
@@ -173,6 +187,16 @@ export function AppController() {
     }
   }, [commands, info, showError]);
 
+  const refreshLooper = useCallback(async ({ quiet = false, dropIfBusy = false } = {}) => {
+    if (!info?.commands?.includes('looper status')) return;
+    try {
+      setLooper(await commands.looperStatus({ dropIfBusy }));
+      setDaisyOnline(true);
+    } catch (problem) {
+      if (problem?.message !== 'Bridge busy' && !quiet) showError(problem);
+    }
+  }, [commands, info, showError]);
+
   const mergeLane = useCallback((lane) => {
     const normalizedLane = normalizeLane(lane);
     setLanes((current) => {
@@ -214,6 +238,7 @@ export function AppController() {
         setInfo(capabilities);
       }
       if (capabilities?.commands?.includes('tempo')) setTempo(await commands.tempo());
+      if (capabilities?.commands?.includes('looper status')) setLooper(await commands.looperStatus());
       setDaisyOnline(true);
     } catch (problem) {
       setDaisyOnline(false);
@@ -288,6 +313,7 @@ export function AppController() {
         setCpuUsage(null);
       }
       if (capabilities.commands?.includes('tempo')) setTempo(await commands.tempo());
+      if (capabilities.commands?.includes('looper status')) setLooper(await commands.looperStatus());
       setDaisyOnline(true);
       commands.connect().catch(() => setConnection('http'));
       if (!background) setBusy(false);
@@ -318,6 +344,13 @@ export function AppController() {
     const timer = window.setInterval(refreshCpuUsage, 2000);
     return () => window.clearInterval(timer);
   }, [refreshCpuUsage]);
+
+  useEffect(() => {
+    if (sheet?.type !== 'looper' || !info?.commands?.includes('looper status')) return undefined;
+    refreshLooper({ quiet: true, dropIfBusy: true });
+    const timer = window.setInterval(() => refreshLooper({ quiet: true, dropIfBusy: true }), 160);
+    return () => window.clearInterval(timer);
+  }, [info, refreshLooper, sheet?.type]);
 
   useEffect(() => {
     if (!info?.commands?.includes('telemetry') || tunerTargets.length === 0) {
@@ -442,6 +475,7 @@ export function AppController() {
     return mutate(async () => {
       await commands.move(fromLane, fromSlot, toLane, toSlot);
       const actions = (footswitches?.actions || []).map((action) => {
+        if (action.type === 'looper_command') return action;
         if (action.lane === fromLane && action.slot === fromSlot) {
           return { ...action, lane: toLane, slot: toSlot };
         }
@@ -520,8 +554,10 @@ export function AppController() {
       tempo_bpm: currentTempo.bpm,
       lanes: capturedLanes,
       footswitch_actions: (footswitches?.actions || []).map(({
-        button, type, lane, slot, parameter,
-      }) => ({ button, type, lane, slot, ...(parameter ? { parameter } : {}) })),
+        button, type, lane, slot, track, parameter,
+      }) => (type === 'looper_command'
+        ? { button, type, track }
+        : { button, type, lane, slot, ...(parameter ? { parameter } : {}) })),
       footswitch_assignments: (footswitches?.assignments || [])
         .map(({ button, lane, slot }) => ({ button, lane, slot })),
     };
@@ -641,6 +677,7 @@ export function AppController() {
         tempo={tempo}
         busy={busy}
         activePreset={activePreset}
+        looperOpen={sheet?.type === 'looper'}
         presetsOpen={sheet?.type === 'presets'}
         settingsOpen={sheet?.type === 'settings'}
         onTapTempo={tapTempo}
@@ -649,6 +686,7 @@ export function AppController() {
           setSheet((current) => current?.type === 'presets' ? null : { type: 'presets' });
           refreshPresetCatalog();
         }}
+        onLooper={() => setSheet((current) => current?.type === 'looper' ? null : { type: 'looper' })}
         onRefresh={refresh}
         onSettings={() => setSheet((current) => current?.type === 'settings' ? null : { type: 'settings' })}
       />
@@ -704,6 +742,28 @@ export function AppController() {
           onClose={() => setSheet(null)}
         />
       )}
+      {sheet?.type === 'looper' && (
+        <LooperSheet
+          looper={looper}
+          footswitches={footswitches}
+          disabled={!daisyOnline || busy}
+          onTrigger={async (track) => {
+            try {
+              await commands.looperTrigger(track);
+              await refreshLooper();
+            } catch (problem) { showError(problem); }
+          }}
+          onClear={async (track) => {
+            try {
+              await commands.looperClear(track);
+              await refreshLooper();
+            } catch (problem) { showError(problem); }
+          }}
+          onLearn={learnFootswitch}
+          onUnassign={removeFootswitchAssignment}
+          onClose={() => setSheet(null)}
+        />
+      )}
       {sheet?.type === 'library' && (
         <EffectLibrarySheet
           lane={sheet.lane}
@@ -716,7 +776,7 @@ export function AppController() {
               }
               await commands.insert(sheet.lane, sheet.slot, name);
               const actions = (footswitches?.actions || []).map((action) => (
-                action.lane === sheet.lane && action.slot >= sheet.slot
+                action.type !== 'looper_command' && action.lane === sheet.lane && action.slot >= sheet.slot
                   ? { ...action, slot: action.slot + 1 }
                   : action
               ));
