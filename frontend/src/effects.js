@@ -22,6 +22,9 @@ const EFFECT_COLORS = {
   notch: '#68a395',
   eq: '#d9b64b',
   autowah: '#c99b67',
+  boss_bd2: '#5b8fc4',
+  killswitch: '#8f938e',
+  ehx_qtron: '#c99b67',
   tuner: '#3d9b89',
 };
 
@@ -49,11 +52,17 @@ const EFFECT_GLYPHS = {
   notch: '⌄',
   eq: '≡',
   autowah: '◒',
+  boss_bd2: 'BD',
+  killswitch: '×',
+  ehx_qtron: '∿',
   tuner: 'T',
 };
 
 const EFFECT_LABELS = {
   tuner: 'Tuner',
+  boss_bd2: 'Boss BD-2',
+  killswitch: 'Kill Switch',
+  ehx_qtron: 'EHX Q-Tron',
   compressor: 'COMP',
   eq: 'EQ',
   FulltoneOCD: 'Fulltone OCD',
@@ -65,9 +74,12 @@ const EFFECT_LABELS = {
   room_reverb: 'Room Reverb',
 };
 
-const EFFECT_IDS_BY_LABEL = Object.fromEntries(
-  Object.entries(EFFECT_LABELS).map(([id, label]) => [label, id]),
-);
+const EFFECT_IDS_BY_LABEL = {
+  ...Object.fromEntries(Object.entries(EFFECT_LABELS).map(([id, label]) => [label, id])),
+  BossBD2: 'boss_bd2',
+  KillSwitch: 'killswitch',
+  QTron: 'ehx_qtron',
+};
 
 const EFFECT_TYPES = [
   { id: 'distortion', label: 'Distortion' },
@@ -104,6 +116,9 @@ const LEGACY_TYPE_BY_EFFECT = {
   notch: TYPE_BY_ID.filter,
   eq: TYPE_BY_ID.filter,
   autowah: TYPE_BY_ID.filter,
+  boss_bd2: TYPE_BY_ID.distortion,
+  killswitch: TYPE_BY_ID.modulation,
+  ehx_qtron: TYPE_BY_ID.filter,
 };
 
 export function effectColor(name) {
