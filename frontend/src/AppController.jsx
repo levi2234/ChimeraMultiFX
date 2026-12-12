@@ -7,7 +7,7 @@ import { CommandManager } from './protocol/CommandManager.js';
 import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
 import { effectId } from './effects.js';
 import { PatchBar } from './components/PatchBar.jsx';
-import { effectBoardSignature, effectEnabledMask, readEffectPatches, writeEffectPatches } from './patches.js';
+import { effectBoardSignature, effectEnabledMask, effectPatchKey, readEffectPatches, writeEffectPatches } from './patches.js';
 import { inputFeedsEarlierLane } from './routing.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 import { tunerKey } from './tuner.js';
@@ -63,6 +63,21 @@ function presetFootswitchActions(preset) {
     ...assignment,
     type: 'effect_enabled_toggle',
   }));
+}
+
+function reconcilePatchFootswitchActions(actions, patches) {
+  const patchesByKey = new Map(patches.map((patch) => [effectPatchKey(patch.id), patch]));
+  return actions.map((action) => {
+    if (action.type !== 'patch_select') return action;
+    let patch = patchesByKey.get(action.patchKey);
+    if (!patch) {
+      const maskMatches = patches.filter((candidate) => candidate.mask.toLowerCase() === action.mask?.toLowerCase());
+      if (maskMatches.length === 1) [patch] = maskMatches;
+    }
+    return patch
+      ? { ...action, patchKey: effectPatchKey(patch.id), mask: patch.mask }
+      : action;
+  });
 }
 
 function validatePreset(preset, capabilities) {
@@ -646,6 +661,12 @@ export function AppController() {
       });
     }
     const currentTempo = await commands.tempo();
+    const savedPatches = effectPatches
+      .filter((patch) => patch.board === patchBoard)
+      .map(({ id: patchId, name: patchName, mask }) => ({ id: patchId, name: patchName, mask }));
+    const savedFootswitchActions = reconcilePatchFootswitchActions(
+      footswitches?.actions || [], savedPatches,
+    );
     return {
       schema_version: 2,
       id,
@@ -653,16 +674,14 @@ export function AppController() {
       updated_at: new Date().toISOString(),
       tempo_bpm: currentTempo.bpm,
       lanes: capturedLanes,
-      footswitch_actions: (footswitches?.actions || []).map(({
+      footswitch_actions: savedFootswitchActions.map(({
         button, type, lane, slot, track, parameter, patchKey, mask,
       }) => (type === 'looper_command'
         ? { button, type, track }
         : type === 'patch_select'
           ? { button, type, patchKey, mask }
           : { button, type, lane, slot, ...(parameter ? { parameter } : {}) })),
-      effect_patches: effectPatches
-        .filter((patch) => patch.board === patchBoard)
-        .map(({ id: patchId, name: patchName, mask }) => ({ id: patchId, name: patchName, mask })),
+      effect_patches: savedPatches,
       footswitch_assignments: (footswitches?.assignments || [])
         .map(({ button, lane, slot }) => ({ button, lane, slot })),
     };
@@ -707,10 +726,6 @@ export function AppController() {
     try {
       const preset = await getPreset(id);
       const identity = validatePreset(preset, info);
-      recovery = await capturePreset('1A', 'Recovery');
-      await applyPresetDsp(preset);
-      await replaceAssignments(presetFootswitchActions(preset));
-      await refreshLanes();
       const loadedBoard = effectBoardSignature(preset.lanes.map((lane) => ({
         ...lane,
         effects: lane.effects.map((effect, slot) => ({
@@ -719,11 +734,19 @@ export function AppController() {
           slot,
         })),
       })));
-      setTempo(await commands.tempo());
-      const loadedPatches = Array.isArray(preset.effect_patches)
+      const loadedPatches = (Array.isArray(preset.effect_patches)
         ? preset.effect_patches
-        : effectPatches.filter((patch) => patch.board === loadedBoard);
-      setEffectPatches(loadedPatches.map((patch) => ({ ...patch, board: loadedBoard })));
+        : effectPatches.filter((patch) => patch.board === loadedBoard))
+        .map((patch) => ({ ...patch, board: loadedBoard }));
+      const loadedFootswitchActions = reconcilePatchFootswitchActions(
+        presetFootswitchActions(preset), loadedPatches,
+      );
+      recovery = await capturePreset('1A', 'Recovery');
+      await applyPresetDsp(preset);
+      await replaceAssignments(loadedFootswitchActions);
+      await refreshLanes();
+      setTempo(await commands.tempo());
+      setEffectPatches(loadedPatches);
       setActivePreset({ ...identity, name: preset.name });
       setSheet(null);
     } catch (problem) {

@@ -31,7 +31,7 @@ function ChoiceGroup({ label, values, selected, side, onSelect }) {
             key={value}
           >
             <span class="route-choice-label">{choiceLabel(value, side)}</span>
-            {value === selected && <b aria-hidden="true">✓</b>}
+            {value === selected && <b aria-hidden="true"></b>}
           </button>
         ))}
       </div>
