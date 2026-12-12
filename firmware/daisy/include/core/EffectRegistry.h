@@ -7,6 +7,7 @@
 #include "effects/distortion/BigMuffPi.h"
 #include "effects/distortion/FulltoneOCD.h"
 #include "effects/distortion/BossBD2.h"
+#include "effects/distortion/ProCoRat2.h"
 #include "effects/modulation/Chorus.h"
 #include "effects/modulation/Tremolo.h"
 #include "effects/modulation/KillSwitch.h"
@@ -19,6 +20,8 @@
 #include "effects/time/HallReverb.h"
 #include "effects/time/PlateReverb.h"
 #include "effects/time/RoomReverb.h"
+#include "effects/time/CatalinbreadTopanga.h"
+#include "effects/time/EHXDeluxeMemoryMan.h"
 #include "effects/dynamics/Compressor.h"
 #include "effects/dynamics/NoiseGate.h"
 #include "effects/dynamics/Tuner.h"
@@ -53,6 +56,7 @@ private:
             {"BigMuffPi", EffectCategory::Distortion, &Instantiate<BigMuffPi>},
             {"FulltoneOCD", EffectCategory::Distortion, &Instantiate<FulltoneOCD>},
             {"boss_bd2", EffectCategory::Distortion, &Instantiate<BossBD2>},
+            {"proco_rat2", EffectCategory::Distortion, &Instantiate<ProCoRat2>},
             {"chorus", EffectCategory::Modulation, &Instantiate<Chorus>},
             {"tremolo", EffectCategory::Modulation, &Instantiate<Tremolo>},
             {"killswitch", EffectCategory::Modulation, &Instantiate<KillSwitch>},
@@ -65,6 +69,8 @@ private:
             {"hall_reverb", EffectCategory::Time, &Instantiate<HallReverb>},
             {"plate_reverb", EffectCategory::Time, &Instantiate<PlateReverb>},
             {"room_reverb", EffectCategory::Time, &Instantiate<RoomReverb>},
+            {"catalinbread_topanga", EffectCategory::Time, &Instantiate<CatalinbreadTopanga>},
+            {"ehx_deluxe_memory_man", EffectCategory::Time, &Instantiate<EHXDeluxeMemoryMan>},
             {"compressor", EffectCategory::Dynamics, &Instantiate<Compressor>},
             {"noisegate", EffectCategory::Dynamics, &Instantiate<NoiseGate>},
             {"tuner", EffectCategory::Dynamics, &Instantiate<Tuner>},

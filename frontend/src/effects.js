@@ -7,6 +7,7 @@ const EFFECT_COLORS = {
   chorus: '#55ad91',
   tremolo: '#69a8a1',
   mxr_phase90: '#d9b64b',
+  univibe: '#b56e88',
   boss_bf2: '#7197ab',
   sub_n_up: '#8ca765',
   boss_dd3: '#d2c9b7',
@@ -23,8 +24,11 @@ const EFFECT_COLORS = {
   eq: '#d9b64b',
   autowah: '#c99b67',
   boss_bd2: '#5b8fc4',
+  proco_rat2: '#c7623b',
   killswitch: '#8f938e',
   ehx_qtron: '#c99b67',
+  catalinbread_topanga: '#d08a45',
+  ehx_deluxe_memory_man: '#4f8f78',
   tuner: '#3d9b89',
 };
 
@@ -37,6 +41,7 @@ const EFFECT_GLYPHS = {
   chorus: '≈',
   tremolo: '⌇',
   mxr_phase90: 'Φ',
+  univibe: '↝',
   boss_bf2: '⨝',
   sub_n_up: '±',
   boss_dd3: '↻',
@@ -53,16 +58,23 @@ const EFFECT_GLYPHS = {
   eq: '≡',
   autowah: '◒',
   boss_bd2: 'BD',
+  proco_rat2: 'R',
   killswitch: '×',
   ehx_qtron: '∿',
+  catalinbread_topanga: '⌇',
+  ehx_deluxe_memory_man: '∞',
   tuner: 'T',
 };
 
 const EFFECT_LABELS = {
   tuner: 'Tuner',
   boss_bd2: 'Boss BD-2',
+  univibe: 'Uni-Vibe',
   killswitch: 'Kill Switch',
   ehx_qtron: 'EHX Q-Tron',
+  proco_rat2: 'ProCo RAT 2',
+  catalinbread_topanga: 'Catalinbread Topanga',
+  ehx_deluxe_memory_man: 'EHX Deluxe Memory Man',
   compressor: 'COMP',
   eq: 'EQ',
   FulltoneOCD: 'Fulltone OCD',
@@ -100,6 +112,7 @@ const LEGACY_TYPE_BY_EFFECT = {
   chorus: TYPE_BY_ID.modulation,
   tremolo: TYPE_BY_ID.modulation,
   mxr_phase90: TYPE_BY_ID.modulation,
+  univibe: TYPE_BY_ID.modulation,
   boss_bf2: TYPE_BY_ID.modulation,
   sub_n_up: TYPE_BY_ID.modulation,
   boss_dd3: TYPE_BY_ID.time,
@@ -117,8 +130,11 @@ const LEGACY_TYPE_BY_EFFECT = {
   eq: TYPE_BY_ID.filter,
   autowah: TYPE_BY_ID.filter,
   boss_bd2: TYPE_BY_ID.distortion,
+  proco_rat2: TYPE_BY_ID.distortion,
   killswitch: TYPE_BY_ID.modulation,
   ehx_qtron: TYPE_BY_ID.filter,
+  catalinbread_topanga: TYPE_BY_ID.time,
+  ehx_deluxe_memory_man: TYPE_BY_ID.time,
 };
 
 export function effectColor(name) {

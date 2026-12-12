@@ -3,11 +3,14 @@
 #include "../include/effects/distortion/BigMuffPi.h"
 #include "../include/effects/distortion/FulltoneOCD.h"
 #include "../include/effects/distortion/BossBD2.h"
+#include "../include/effects/distortion/ProCoRat2.h"
 #include "../include/effects/time/HallReverb.h"
 #include "../include/effects/time/PlateReverb.h"
 #include "../include/effects/time/RoomReverb.h"
 #include "../include/effects/time/BossDD3.h"
 #include "../include/effects/time/CarbonCopy.h"
+#include "../include/effects/time/CatalinbreadTopanga.h"
+#include "../include/effects/time/EHXDeluxeMemoryMan.h"
 #include "../include/effects/modulation/SubNUp.h"
 #include "../include/effects/modulation/KillSwitch.h"
 #include "../include/effects/modulation/Univibe.h"
@@ -1055,6 +1058,233 @@ void CheckTuner() {
 	delete registered;
 }
 
+float MeasureTopangaTailRatio(float dwell) {
+	CatalinbreadTopanga effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("dwell", dwell);
+	effect.SetParam("tone", 0.7f);
+	effect.SetParam("volume", 1.0f);
+	for (int sample = 0; sample < 24000; ++sample) effect.Process(0.0f);
+	double early_energy = 0.0;
+	double late_energy = 0.0;
+	for (int sample = 0; sample < 192000; ++sample) {
+		const float output = effect.Process(sample == 0 ? 0.5f : 0.0f);
+		assert(std::isfinite(output));
+		if (sample >= 12000 && sample < 48000) early_energy += output * output;
+		if (sample >= 144000 && sample < 192000) late_energy += output * output;
+	}
+	assert(early_energy > 1.0e-7);
+	assert(late_energy < early_energy);
+	return static_cast<float>(late_energy / early_energy);
+}
+
+float MeasureTopangaHighFrequencyTail(float tone) {
+	CatalinbreadTopanga effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("dwell", 0.85f);
+	effect.SetParam("tone", tone);
+	effect.SetParam("volume", 1.0f);
+	for (int sample = 0; sample < 24000; ++sample) effect.Process(0.0f);
+	double difference_energy = 0.0;
+	float previous = 0.0f;
+	for (int sample = 0; sample < 96000; ++sample) {
+		const float input = sample < 4096 ? ((sample & 1) ? 0.04f : -0.04f) : 0.0f;
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= 24000) {
+			const float difference = output - previous;
+			difference_energy += difference * difference;
+		}
+		previous = output;
+	}
+	return static_cast<float>(difference_energy);
+}
+
+void CheckTopanga() {
+	CatalinbreadTopanga effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "catalinbread_topanga") == 0);
+	assert(effect.GetCategory() == EffectCategory::Time);
+	assert(strcmp(effect.GetParamList(), "dwell,tone,volume") == 0);
+	assert(effect.GetParamCount() == 3);
+	CheckMetadataAndBypass(effect);
+	assert(fabsf(effect.GetParam("dwell") - 0.45f) < 0.0001f);
+	assert(fabsf(effect.GetParam("tone") - 0.55f) < 0.0001f);
+	assert(fabsf(effect.GetParam("volume") - 0.70f) < 0.0001f);
+	effect.SetParam("dwell", -1.0f);
+	effect.SetParam("tone", 2.0f);
+	effect.SetParam("volume", 3.0f);
+	assert(fabsf(effect.GetParam("dwell")) < 0.0001f);
+	assert(fabsf(effect.GetParam("tone") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("volume") - 2.0f) < 0.0001f);
+	effect.SetParam("tone", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("tone") - 1.0f) < 0.0001f);
+
+	const float low_dwell = MeasureTopangaTailRatio(0.1f);
+	const float high_dwell = MeasureTopangaTailRatio(0.9f);
+	std::printf("Topanga late/early tail: low dwell %.6f high dwell %.6f\n", low_dwell, high_dwell);
+	assert(high_dwell > low_dwell * 1.15f);
+	assert(high_dwell > 0.00001f);
+
+	const float dark_tail = MeasureTopangaHighFrequencyTail(0.0f);
+	const float bright_tail = MeasureTopangaHighFrequencyTail(1.0f);
+	std::printf("Topanga HF tail energy: dark %.8f bright %.8f\n", dark_tail, bright_tail);
+	assert(bright_tail > dark_tail * 1.5f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("volume", 0.0f);
+	for (int sample = 0; sample < 36000; ++sample) effect.Process(0.0f);
+	assert(fabsf(effect.Process(0.25f) - 0.25f) < 0.00001f);
+	for (int sample = 0; sample < 50000; ++sample) assert(fabsf(effect.Process(0.0f)) < 0.00001f);
+
+	effect.SetParam("dwell", 1.0f);
+	effect.SetParam("tone", 0.0f);
+	effect.SetParam("volume", 2.0f);
+	for (int sample = 0; sample < 20000; ++sample) {
+		const float input = sample % 3 == 0 ? std::numeric_limits<float>::max()
+			: sample % 3 == 1 ? -std::numeric_limits<float>::max() : 0.0f;
+		assert(std::isfinite(effect.Process(input)));
+	}
+
+	Effect* registered = EffectRegistry::Create("catalinbread_topanga", SAMPLE_RATE);
+	assert(registered != nullptr);
+	assert(strcmp(registered->GetName(), "catalinbread_topanga") == 0);
+	assert(registered->GetCategory() == EffectCategory::Time);
+	assert(registered->GetParamCount() == 3);
+	delete registered;
+}
+
+float MeasureDmmModulationResidual(float mode) {
+	EHXDeluxeMemoryMan effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("delay", 0.110f);
+	effect.SetParam("feedback", 0.0f);
+	effect.SetParam("blend", 1.0f);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("mode", mode);
+	for (int sample = 0; sample < 36000; ++sample) effect.Process(0.0f);
+	constexpr int measured_samples = 48000;
+	double energy = 0.0;
+	double cosine = 0.0;
+	double sine = 0.0;
+	for (int sample = 0; sample < measured_samples; ++sample) {
+		const float input = 0.1f * sinf(2.0f * PI * 440.0f * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		energy += output * output;
+		cosine += output * cosf(2.0f * PI * 440.0f * sample / SAMPLE_RATE);
+		sine += output * sinf(2.0f * PI * 440.0f * sample / SAMPLE_RATE);
+	}
+	const float rms = sqrtf(static_cast<float>(energy / measured_samples));
+	const float fundamental = sqrtf(2.0f) * hypotf(static_cast<float>(cosine), static_cast<float>(sine)) / measured_samples;
+	const float residual = sqrtf(fmaxf(0.0f, rms * rms - fundamental * fundamental));
+	return residual / fundamental;
+}
+
+void CheckDeluxeMemoryMan() {
+	EHXDeluxeMemoryMan effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "ehx_deluxe_memory_man") == 0);
+	assert(effect.GetCategory() == EffectCategory::Time);
+	assert(strcmp(effect.GetParamList(), "delay,feedback,blend,level,mode") == 0);
+	assert(effect.GetParamCount() == 5);
+	CheckMetadataAndBypass(effect);
+	EffectParamInfo mode_info;
+	assert(effect.GetParamInfo(4, mode_info));
+	assert(strcmp(mode_info.kind, "enum") == 0);
+	assert(strcmp(mode_info.options, "Chorus,Vibrato") == 0);
+	assert(fabsf(effect.GetParam("delay") - 0.320f) < 0.0001f);
+	assert(fabsf(effect.GetParam("feedback") - 0.42f) < 0.0001f);
+	assert(fabsf(effect.GetParam("blend") - 0.35f) < 0.0001f);
+	assert(fabsf(effect.GetParam("level") - 0.9f) < 0.0001f);
+	assert(fabsf(effect.GetParam("mode")) < 0.0001f);
+
+	effect.SetParam("delay", -1.0f);
+	effect.SetParam("feedback", 2.0f);
+	effect.SetParam("blend", -1.0f);
+	effect.SetParam("level", 4.0f);
+	effect.SetParam("mode", 2.0f);
+	assert(fabsf(effect.GetParam("delay") - 0.04f) < 0.0001f);
+	assert(fabsf(effect.GetParam("feedback") - 0.92f) < 0.0001f);
+	assert(fabsf(effect.GetParam("blend")) < 0.0001f);
+	assert(fabsf(effect.GetParam("level") - 2.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("mode") - 1.0f) < 0.0001f);
+	effect.SetParam("feedback", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("feedback") - 0.92f) < 0.0001f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("delay", 0.100f);
+	effect.SetParam("feedback", 0.0f);
+	effect.SetParam("blend", 1.0f);
+	effect.SetParam("level", 1.0f);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
+	int first_repeat = -1;
+	for (int sample = 0; sample < 6000; ++sample) {
+		const float output = effect.Process(sample == 0 ? 0.5f : 0.0f);
+		assert(std::isfinite(output));
+		if (first_repeat < 0 && fabsf(output) > 0.02f) first_repeat = sample;
+	}
+	std::printf("Deluxe Memory Man first repeat: %d samples\n", first_repeat);
+	assert(first_repeat >= 4720 && first_repeat <= 4880);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("delay", 0.050f);
+	effect.SetParam("feedback", 0.72f);
+	effect.SetParam("blend", 1.0f);
+	effect.SetParam("level", 1.0f);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
+	float first_peak = 0.0f;
+	float second_peak = 0.0f;
+	float previous = 0.0f;
+	double first_hf_energy = 0.0;
+	double second_hf_energy = 0.0;
+	for (int sample = 0; sample < 11500; ++sample) {
+		const float input = sample < 512 ? 0.2f * sinf(2.0f * PI * 4000.0f * sample / SAMPLE_RATE) : 0.0f;
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		assert(fabsf(output) < 2.0f);
+		if (sample >= 2300 && sample < 2700) first_peak = fmaxf(first_peak, fabsf(output));
+		if (sample >= 4600 && sample < 5100) second_peak = fmaxf(second_peak, fabsf(output));
+		const float difference = output - previous;
+		if (sample >= 4300 && sample < 5700) first_hf_energy += difference * difference;
+		if (sample >= 9000 && sample < 11000) second_hf_energy += difference * difference;
+		previous = output;
+	}
+	assert(first_peak > 0.01f);
+	assert(second_peak > 0.005f && second_peak < first_peak);
+	std::printf("Deluxe Memory Man repeat HF energy: first %.8f second %.8f\n",
+	            first_hf_energy, second_hf_energy);
+	assert(second_hf_energy < first_hf_energy * 0.8);
+
+	const float chorus_residual = MeasureDmmModulationResidual(0.0f);
+	const float vibrato_residual = MeasureDmmModulationResidual(1.0f);
+	std::printf("Deluxe Memory Man modulation residual: chorus %.4f vibrato %.4f\n",
+	            chorus_residual, vibrato_residual);
+	assert(vibrato_residual > chorus_residual * 1.5f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("blend", 0.0f);
+	effect.SetParam("level", 1.0f);
+	for (int sample = 0; sample < 36000; ++sample) effect.Process(0.0f);
+	assert(fabsf(effect.Process(0.25f) - 0.25f) < 0.0001f);
+
+	effect.SetParam("feedback", 0.92f);
+	effect.SetParam("blend", 1.0f);
+	effect.SetParam("mode", 1.0f);
+	for (int sample = 0; sample < 25000; ++sample) {
+		const float input = sample % 3 == 0 ? std::numeric_limits<float>::max()
+			: sample % 3 == 1 ? -std::numeric_limits<float>::max() : 0.0f;
+		assert(std::isfinite(effect.Process(input)));
+	}
+
+	Effect* registered = EffectRegistry::Create("ehx_deluxe_memory_man", SAMPLE_RATE);
+	assert(registered != nullptr);
+	assert(strcmp(registered->GetName(), "ehx_deluxe_memory_man") == 0);
+	assert(registered->GetCategory() == EffectCategory::Time);
+	assert(registered->GetParamCount() == 5);
+	delete registered;
+}
+
 float MeasureHallHighFrequencyTail(float damping) {
 	HallReverb effect;
 	effect.Init(SAMPLE_RATE);
@@ -1093,6 +1323,87 @@ float MeasureUnivibeRms(float mode) {
 		if (sample >= start) energy += output * output;
 	}
 	return sqrtf(static_cast<float>(energy / length));
+}
+
+float MeasureRatMagnitude(float frequency, float filter) {
+	ProCoRat2 effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("distortion", 0.0f);
+	effect.SetParam("filter", filter);
+	effect.SetParam("volume", 1.0f);
+	constexpr int warmup_samples = 8192;
+	constexpr int measured_samples = 48000;
+	double cosine = 0.0;
+	double sine = 0.0;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		const float input = 0.01f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample < warmup_samples) continue;
+		const int measured = sample - warmup_samples;
+		cosine += output * cosf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine += output * sinf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+	}
+	return 2.0f * hypotf(static_cast<float>(cosine), static_cast<float>(sine)) / measured_samples;
+}
+
+void CheckProCoRat2() {
+	ProCoRat2 effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "proco_rat2") == 0);
+	assert(effect.GetCategory() == EffectCategory::Distortion);
+	assert(strcmp(effect.GetParamList(), "distortion,filter,volume") == 0);
+	assert(effect.GetParamCount() == 3);
+	CheckMetadataAndBypass(effect);
+	assert(fabsf(effect.GetParam("distortion") - 0.55f) < 0.0001f);
+	assert(fabsf(effect.GetParam("filter") - 0.35f) < 0.0001f);
+	assert(fabsf(effect.GetParam("volume") - 0.9f) < 0.0001f);
+
+	effect.SetParam("distortion", -1.0f);
+	effect.SetParam("filter", 2.0f);
+	effect.SetParam("volume", 4.0f);
+	assert(fabsf(effect.GetParam("distortion")) < 0.0001f);
+	assert(fabsf(effect.GetParam("filter") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("volume") - 2.0f) < 0.0001f);
+	effect.SetParam("distortion", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("distortion")) < 0.0001f);
+
+	DriveMetrics clean = MeasureDrive<ProCoRat2>("distortion", 0.0f, 0.02f);
+	DriveMetrics driven = MeasureDrive<ProCoRat2>("distortion", 1.0f, 0.02f);
+	std::printf("ProCo RAT 2 distortion: clean THD %.1f%% driven THD %.1f%% H3 %.1f%%\n",
+	            clean.thd_and_noise * 100.0f,
+	            driven.thd_and_noise * 100.0f,
+	            driven.third_harmonic * 100.0f);
+	assert(clean.thd_and_noise < 0.03f);
+	assert(driven.thd_and_noise > clean.thd_and_noise + 0.10f);
+	assert(driven.rms_gain > 0.1f && driven.rms_gain < 2.0f);
+
+	DriveMetrics quiet = MeasureDrive<ProCoRat2>("distortion", 1.0f, 0.005f);
+	DriveMetrics loud = MeasureDrive<ProCoRat2>("distortion", 1.0f, 0.10f);
+	assert(loud.rms_gain < quiet.rms_gain * 0.75f);
+
+	const float bright_ratio = MeasureRatMagnitude(4000.0f, 0.0f) / MeasureRatMagnitude(440.0f, 0.0f);
+	const float dark_ratio = MeasureRatMagnitude(4000.0f, 1.0f) / MeasureRatMagnitude(440.0f, 1.0f);
+	std::printf("ProCo RAT 2 HF/440: bright %.3f dark %.3f\n", bright_ratio, dark_ratio);
+	assert(bright_ratio > dark_ratio * 2.0f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("distortion", 1.0f);
+	effect.SetParam("filter", 1.0f);
+	effect.SetParam("volume", 2.0f);
+	for (int sample = 0; sample < 30000; ++sample) {
+		const float input = (sample % 7 == 0) ? std::numeric_limits<float>::max()
+			: (sample % 7 == 1) ? -std::numeric_limits<float>::max()
+			: 0.5f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE);
+		assert(std::isfinite(effect.Process(input)));
+	}
+
+	Effect* registered = EffectRegistry::Create("proco_rat2", SAMPLE_RATE);
+	assert(registered != nullptr);
+	assert(strcmp(registered->GetName(), "proco_rat2") == 0);
+	assert(registered->GetCategory() == EffectCategory::Distortion);
+	assert(registered->GetParamCount() == 3);
+	delete registered;
 }
 
 float MeasureUnivibeChorusSweepRange() {
@@ -1215,6 +1526,8 @@ int main() {
 	CheckDriveCharacter<FulltoneOCD>("FulltoneOCD", "drive", true);
 	CheckBossBD2Character();
 	CheckBossBD2Registry();
+	CheckProCoRat2();
+	CheckTopanga();
 	CheckQTron();
 	float hall_tail = CheckReverb<HallReverb>("Hall Reverb");
 	float plate_tail = CheckReverb<PlateReverb>("Plate Reverb");
@@ -1231,6 +1544,7 @@ int main() {
 
 	CheckDelay<BossDD3>("Boss DD-3", "feedback", false);
 	CheckDelay<CarbonCopy>("Carbon Copy", "regen", true);
+	CheckDeluxeMemoryMan();
 	float dd3_repeat_peak = MeasureSecondRepeatPeak<BossDD3>("feedback", false);
 	float carbon_repeat_peak = MeasureSecondRepeatPeak<CarbonCopy>("regen", true);
 	std::printf("Second repeat peaks: DD-3=%.5f Carbon Copy=%.5f\n", dd3_repeat_peak, carbon_repeat_peak);
