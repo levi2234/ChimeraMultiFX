@@ -32,7 +32,7 @@
   .settings-sidebar nav button { flex: 0 0 142px; min-height: 48px; scroll-snap-align: start; }
   .settings-sidebar nav button.is-selected { box-shadow: inset 0 -3px 0 var(--violet); }
   .settings-content { padding: 10px; }
-  .bottom-sheet { padding-right: max(16px, env(safe-area-inset-right)); padding-left: max(16px, env(safe-area-inset-left)); }
+  .bottom-sheet:not(.route-sheet) { padding-right: max(16px, env(safe-area-inset-right)); padding-left: max(16px, env(safe-area-inset-left)); }
 }
 
 @media (max-width: 600px) {
@@ -58,7 +58,7 @@
   .effect-glyph svg { width: 36px; height: 27px; }
   .drop-zone { flex-basis: 14px; width: 14px; }
   .add-node { flex-basis: 70px; width: 70px; height: 70px; }
-  .bottom-sheet:not(.settings-sheet):not(.cortex-library-sheet):not(.tuner-sheet) { max-height: calc(100dvh - 18px); border-radius: 14px 14px 0 0; }
+  .bottom-sheet:not(.settings-sheet):not(.cortex-library-sheet):not(.tuner-sheet):not(.route-sheet) { max-height: calc(100dvh - 18px); border-radius: 14px 14px 0 0; }
   .sheet-header { align-items: flex-start; gap: 10px; margin-bottom: 14px; }
   .sheet-header h2 { font-size: 1.25rem; }
   .sheet-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -84,8 +84,6 @@
   .parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .parameter-control { min-height: 142px; padding-inline: 8px; }
   .route-choices { grid-template-columns: 1fr 1fr; }
-  .route-summary { gap: 8px; font-size: .57rem; }
-  .route-summary.is-parallel > div { gap: 5px; font-size: .51rem; }
   .parallel-routing > header { align-items: center; flex-direction: row; gap: 8px; }
   .split-position { grid-template-columns: minmax(0, 1fr) minmax(140px, 48%); }
   .clear-lane-zone { align-items: center; flex-direction: row; gap: 8px; }
