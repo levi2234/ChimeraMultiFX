@@ -11,6 +11,7 @@
 #include "effects/modulation/Tremolo.h"
 #include "effects/modulation/KillSwitch.h"
 #include "effects/modulation/MXRPhase90.h"
+#include "effects/modulation/Univibe.h"
 #include "effects/modulation/BossBF2.h"
 #include "effects/modulation/SubNUp.h"
 #include "effects/time/BossDD3.h"
@@ -56,6 +57,7 @@ private:
             {"tremolo", EffectCategory::Modulation, &Instantiate<Tremolo>},
             {"killswitch", EffectCategory::Modulation, &Instantiate<KillSwitch>},
             {"mxr_phase90", EffectCategory::Modulation, &Instantiate<MXRPhase90>},
+            {"univibe", EffectCategory::Modulation, &Instantiate<Univibe>},
             {"boss_bf2", EffectCategory::Modulation, &Instantiate<BossBF2>},
             {"sub_n_up", EffectCategory::Modulation, &Instantiate<SubNUp>},
             {"boss_dd3", EffectCategory::Time, &Instantiate<BossDD3>},

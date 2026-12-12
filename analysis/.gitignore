@@ -2,3 +2,8 @@
 *
 !.gitignore
 !manifest.json
+
+# Keep authored effect design records alongside regenerable analysis output.
+!effects/
+!effects/univibe/
+!effects/univibe/design.md

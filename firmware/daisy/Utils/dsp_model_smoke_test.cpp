@@ -10,6 +10,7 @@
 #include "../include/effects/time/CarbonCopy.h"
 #include "../include/effects/modulation/SubNUp.h"
 #include "../include/effects/modulation/KillSwitch.h"
+#include "../include/effects/modulation/Univibe.h"
 #include "../include/effects/dynamics/Tuner.h"
 #include "../include/effects/filter/QTron.h"
 #include "../include/core/TempoClock.h"
@@ -20,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 static constexpr float SAMPLE_RATE = 48000.0f;
 static constexpr float PI = 3.14159265359f;
@@ -1075,6 +1077,123 @@ float MeasureHallHighFrequencyTail(float damping) {
 	return static_cast<float>(high_frequency_energy);
 }
 
+float MeasureUnivibeRms(float mode) {
+	Univibe effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("speed", 1.2f);
+	effect.SetParam("intensity", 0.0f);
+	effect.SetParam("mode", mode);
+	double energy = 0.0;
+	const int start = 12000;
+	const int length = 24000;
+	for (int sample = 0; sample < start + length; ++sample) {
+		const float input = 0.2f * sinf(2.0f * PI * 220.0f * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= start) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / length));
+}
+
+float MeasureUnivibeChorusSweepRange() {
+	Univibe effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("speed", 2.0f);
+	effect.SetParam("intensity", 1.0f);
+	effect.SetParam("mode", 0.0f);
+	float min_rms = 1.0f;
+	float max_rms = 0.0f;
+	constexpr int window = 960;
+	for (int block = 0; block < 100; ++block) {
+		double energy = 0.0;
+		for (int offset = 0; offset < window; ++offset) {
+			const int sample = block * window + offset;
+			const float input = 0.2f * sinf(2.0f * PI * 440.0f * sample / SAMPLE_RATE);
+			const float output = effect.Process(input);
+			assert(std::isfinite(output));
+			energy += output * output;
+		}
+		const float rms = sqrtf(static_cast<float>(energy / window));
+		if (block >= 10) {
+			min_rms = fminf(min_rms, rms);
+			max_rms = fmaxf(max_rms, rms);
+		}
+	}
+	return max_rms - min_rms;
+}
+
+void CheckUnivibe() {
+	Univibe effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "univibe") == 0);
+	assert(effect.GetCategory() == EffectCategory::Modulation);
+	assert(strcmp(effect.GetParamList(), "speed,intensity,level,mode") == 0);
+	assert(effect.GetParamCount() == 4);
+	CheckMetadataAndBypass(effect);
+	EffectParamInfo mode_info;
+	assert(effect.GetParamInfo(3, mode_info));
+	assert(strcmp(mode_info.kind, "enum") == 0);
+	assert(strcmp(mode_info.options, "Chorus,Vibrato") == 0);
+	assert(fabsf(effect.GetParam("speed") - 1.2f) < 0.0001f);
+	assert(fabsf(effect.GetParam("intensity") - 0.8f) < 0.0001f);
+	assert(fabsf(effect.GetParam("level") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("mode")) < 0.0001f);
+
+	effect.SetParam("speed", -20.0f);
+	effect.SetParam("intensity", 3.0f);
+	effect.SetParam("level", 5.0f);
+	effect.SetParam("mode", -2.0f);
+	assert(fabsf(effect.GetParam("speed") - 0.1f) < 0.0001f);
+	assert(fabsf(effect.GetParam("intensity") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("level") - 2.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("mode")) < 0.0001f);
+	effect.SetParam("speed", 1.2f);
+	effect.SetParam("intensity", 0.0f);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("mode", 0.0f);
+	effect.SetParam("speed", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("speed") - 1.2f) < 0.0001f);
+
+	const float input_rms = 0.2f / sqrtf(2.0f);
+	const float vibrato_rms = MeasureUnivibeRms(1.0f);
+	const float chorus_rms = MeasureUnivibeRms(0.0f);
+	std::printf("Univibe static paths at 220 Hz: chorus RMS=%.6f vibrato RMS=%.6f input RMS=%.6f\n",
+	            chorus_rms, vibrato_rms, input_rms);
+	assert(fabsf(vibrato_rms - input_rms) / input_rms < 0.005f);
+	assert(fabsf(chorus_rms - vibrato_rms) > 0.02f);
+
+	const float sweep_range = MeasureUnivibeChorusSweepRange();
+	std::printf("Univibe chorus envelope range: %.6f\n", sweep_range);
+	assert(sweep_range > 0.05f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("speed", 10.0f);
+	effect.SetParam("intensity", 1.0f);
+	effect.SetParam("level", 2.0f);
+	effect.SetParam("mode", 1.0f);
+	const float stress_inputs[] = {0.0f, 1.0f, -1.0f, 8.0f, -8.0f, 1.0e30f,
+	                               -1.0e30f, std::numeric_limits<float>::max(),
+	                               -std::numeric_limits<float>::max()};
+	for (int sample = 0; sample < 40000; ++sample) {
+		if (sample % 5000 == 0) {
+			const bool alternate = (sample / 5000) % 2 != 0;
+			effect.SetParam("speed", alternate ? 0.1f : 10.0f);
+			effect.SetParam("intensity", alternate ? 0.0f : 1.0f);
+			effect.SetParam("level", alternate ? 0.0f : 2.0f);
+			effect.SetParam("mode", alternate ? 0.0f : 1.0f);
+		}
+		const float output = effect.Process(stress_inputs[sample % 9]);
+		assert(std::isfinite(output));
+	}
+
+	Effect* registered = EffectRegistry::Create("univibe", SAMPLE_RATE);
+	assert(registered != nullptr);
+	assert(strcmp(registered->GetName(), "univibe") == 0);
+	assert(registered->GetCategory() == EffectCategory::Modulation);
+	assert(registered->GetParamCount() == 4);
+	delete registered;
+}
+
 int main() {
 	CheckTempoClock();
 	CheckKillSwitch();
@@ -1117,6 +1236,7 @@ int main() {
 	std::printf("Second repeat peaks: DD-3=%.5f Carbon Copy=%.5f\n", dd3_repeat_peak, carbon_repeat_peak);
 	assert(carbon_repeat_peak < dd3_repeat_peak * 0.75f);
 	CheckOctaver();
+	CheckUnivibe();
 
 	std::puts("DSP model smoke tests passed");
 	return 0;
