@@ -245,6 +245,9 @@ void handleFootswitchesGet() {
 		+ ",\"type\":\"" + ButtonManager::actionTypeName(learn.type) + "\"";
 	if (learn.type == ButtonManager::ActionType::LooperCommand) {
 		response += ",\"track\":" + String(learn.track);
+	} else if (learn.type == ButtonManager::ActionType::PatchSelect) {
+		response += ",\"patchKey\":\"" + String(learn.parameter).substring(0, 8)
+			+ "\",\"mask\":\"" + String(learn.parameter).substring(8, 16) + "\"";
 	} else {
 		response += ",\"lane\":" + String(learn.lane) + ",\"slot\":" + String(learn.slot);
 	}
@@ -260,6 +263,9 @@ void handleFootswitchesGet() {
 			+ ButtonManager::actionTypeName(action.type) + "\"";
 		if (action.type == ButtonManager::ActionType::LooperCommand) {
 			response += ",\"track\":" + String(action.track);
+		} else if (action.type == ButtonManager::ActionType::PatchSelect) {
+			response += ",\"patchKey\":\"" + String(action.parameter).substring(0, 8)
+				+ "\",\"mask\":\"" + String(action.parameter).substring(8, 16) + "\"";
 		} else {
 			response += ",\"lane\":" + String(action.lane) + ",\"slot\":" + String(action.slot);
 		}
@@ -300,6 +306,24 @@ bool parseFootswitchNumber(const char* name, int maximum, int& result) {
 }
 
 bool copyActionParameter(ButtonManager::ActionType type, ButtonManager::Action& action) {
+	if (type == ButtonManager::ActionType::PatchSelect) {
+		if (!server->hasArg("patch_key") || !server->hasArg("mask")) return false;
+		String patchKey = server->arg("patch_key");
+		String mask = server->arg("mask");
+		if (patchKey.length() != 8 || mask.length() != 8) return false;
+		for (size_t index = 0; index < 8; ++index) {
+			const auto isHexDigit = [](char value) {
+				return (value >= '0' && value <= '9') || (value >= 'a' && value <= 'f')
+					|| (value >= 'A' && value <= 'F');
+			};
+			if (!isHexDigit(patchKey[index]) || !isHexDigit(mask[index])) return false;
+		}
+		patchKey.toLowerCase();
+		mask.toLowerCase();
+		const String encoded = patchKey + mask;
+		encoded.toCharArray(action.parameter, sizeof(action.parameter));
+		return true;
+	}
 	if (type != ButtonManager::ActionType::ParameterToggle) return true;
 	if (!server->hasArg("parameter")) return false;
 	const String parameter = server->arg("parameter");
@@ -313,6 +337,7 @@ bool copyActionParameter(ButtonManager::ActionType type, ButtonManager::Action& 
 
 bool validateActionTarget(const ButtonManager::Action& action) {
 	String command;
+	if (action.type == ButtonManager::ActionType::PatchSelect) return true;
 	if (action.type == ButtonManager::ActionType::LooperCommand) {
 		command = "looper status";
 	} else {
@@ -353,7 +378,9 @@ void handleFootswitchesAssign() {
 	int track = -1;
 	const bool validTarget = type == ButtonManager::ActionType::LooperCommand
 		? parseFootswitchNumber("track", 2, track)
-		: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
+		: type == ButtonManager::ActionType::PatchSelect
+			? true
+			: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
 	if (!validTarget) {
 		server->send(400, "application/json", "{\"error\":\"invalid_assignment_parameter\"}");
 		return;
@@ -396,7 +423,9 @@ void handleFootswitchesUnassign() {
 	int track = -1;
 	const bool validTarget = type == ButtonManager::ActionType::LooperCommand
 		? parseFootswitchNumber("track", 2, track)
-		: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
+		: type == ButtonManager::ActionType::PatchSelect
+			? true
+			: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
 	if (!validTarget) {
 		server->send(400, "application/json", "{\"error\":\"invalid_assignment_parameter\"}");
 		return;
@@ -429,7 +458,9 @@ void handleFootswitchLearnStart() {
 	int track = -1;
 	const bool validTarget = type == ButtonManager::ActionType::LooperCommand
 		? parseFootswitchNumber("track", 2, track)
-		: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
+		: type == ButtonManager::ActionType::PatchSelect
+			? true
+			: parseFootswitchNumber("lane", 3, lane) && parseFootswitchNumber("slot", 7, slot);
 	if (!validTarget) {
 		server->send(400, "application/json", "{\"error\":\"invalid_learn_parameter\"}");
 		return;
@@ -716,6 +747,11 @@ void notifySlotChanged(uint8_t lane, uint8_t slot, bool enabled) {
 	webSocket->broadcastTXT(event);
 }
 
+void notifyPatchSelected(const String& patchKey, const String& mask) {
+	if (!webSocket) return;
+	webSocket->broadcastTXT("EVENT patch_selected " + patchKey + " " + mask);
+}
+
 void notifyEffectParameterChanged(uint8_t lane, uint8_t slot, const char* parameter, float value) {
 	if (!webSocket) return;
 	String event = "EVENT effect_param_changed " + String(lane) + " " + String(slot)
@@ -729,6 +765,9 @@ void notifyFootswitchActionAssigned(const ButtonManager::Action& action) {
 		+ ButtonManager::actionTypeName(action.type) + " ";
 	if (action.type == ButtonManager::ActionType::LooperCommand) {
 		event += String(action.track);
+	} else if (action.type == ButtonManager::ActionType::PatchSelect) {
+		event += String(action.parameter).substring(0, 8) + " "
+			+ String(action.parameter).substring(8, 16);
 	} else {
 		event += String(action.lane) + " " + String(action.slot);
 	}
@@ -773,6 +812,9 @@ void notifyFootswitchActionUnassigned(const ButtonManager::Action& action) {
 		+ ButtonManager::actionTypeName(action.type) + " ";
 	if (action.type == ButtonManager::ActionType::LooperCommand) {
 		event += String(action.track);
+	} else if (action.type == ButtonManager::ActionType::PatchSelect) {
+		event += String(action.parameter).substring(0, 8) + " "
+			+ String(action.parameter).substring(8, 16);
 	} else {
 		event += String(action.lane) + " " + String(action.slot);
 	}
@@ -791,6 +833,9 @@ void notifyFootswitchActionLearnStarted(const ButtonManager::LearnTarget& target
 		+ String(ButtonManager::actionTypeName(target.type)) + " ";
 	if (target.type == ButtonManager::ActionType::LooperCommand) {
 		event += String(target.track);
+	} else if (target.type == ButtonManager::ActionType::PatchSelect) {
+		event += String(target.parameter).substring(0, 8) + " "
+			+ String(target.parameter).substring(8, 16);
 	} else {
 		event += String(target.lane) + " " + String(target.slot);
 	}

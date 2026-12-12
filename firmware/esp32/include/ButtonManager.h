@@ -13,6 +13,7 @@ enum class ActionType : uint8_t {
 	EffectToggle = 0,
 	ParameterToggle = 1,
 	LooperCommand = 2,
+	PatchSelect = 3,
 };
 
 struct Action {

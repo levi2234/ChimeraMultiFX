@@ -1,6 +1,7 @@
 #pragma once
 #include "Effect.h"
 #include <cmath>
+#include <cstdint>
 
 // ============================================================
 // Router — Multi-lane parallel signal routing
@@ -172,6 +173,17 @@ public:
         }
         return target_lane >= 0 && target_lane < MAX_LANES
             && source_lane < target_lane;
+    }
+
+    void ApplyEffectEnabledMask(uint32_t mask) {
+        for (int lane_index = 0; lane_index < MAX_LANES; lane_index++) {
+            Lane& lane = lanes[lane_index];
+            for (int slot = 0; slot < lane.count; slot++) {
+                const int bit = lane_index * MAX_SLOTS + slot;
+                lane.slots[slot]->SetEnabled((mask & (uint32_t{1} << bit)) != 0);
+            }
+            lane.RebuildEnabledSlots();
+        }
     }
 
     void Init(float sample_rate) {

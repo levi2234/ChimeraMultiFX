@@ -20,7 +20,7 @@ This firmware runs on the ESP32 and provides the pedal's control surface, Wi-Fi 
 
 Connect the MCP23017 SDA and SCL lines to ESP32 GPIO21 and GPIO22. Connect four normally-open momentary switches from GPA0-GPA3 to ground. The firmware enables the MCP23017 pull-ups, discovers addresses `0x20` through `0x27`, and debounces each switch.
 
-By default, switches 1-4 toggle slots 1-4 in lane 1. Long-press an effect and select its `F+`/`F#` action to open the assignment panel. Select `+ Assign`, then press a physical footswitch within 20 seconds. Learning adds the effect to that switch, so one switch can independently invert several effects. Select an `F# ×` chip to remove only that switch/effect mapping. The assignment press is consumed and mappings are stored in ESP32 NVS across restarts.
+By default, switches 1-4 toggle slots 1-4 in lane 1. Long-press an effect and select its `F+`/`F#` action to open the assignment panel. Select `+ Assign`, then press a physical footswitch within 20 seconds. Learning adds the effect to that switch, so one switch can independently invert several effects. Select an `F# ×` chip to remove only that switch/effect mapping. Saved board patches also have a `+ FSW` control; assign one to recall its complete effect on/off state in one Daisy command. A patch recall replaces the other actions assigned to that same switch so the resulting patch state stays exact. Patch recall assignments and effect mappings are stored in ESP32 NVS across restarts.
 
 ## SD presets
 
@@ -75,6 +75,8 @@ pio run --target uploadfs
 - `POST /api/v1/footswitches?button=0&lane=0&slot=0` — add one switch/effect mapping
 - `DELETE /api/v1/footswitches?button=0&lane=0&slot=0` — remove one switch/effect mapping
 - `POST /api/v1/footswitches/learn?lane=0&slot=0` — wait up to 20 seconds for the next footswitch press and add it
+- `POST /api/v1/footswitches?button=0&type=patch_select&patch_key=0123abcd&mask=0000000f` — assign a switch to recall a patch mask
+- `POST /api/v1/footswitches/learn?type=patch_select&patch_key=0123abcd&mask=0000000f` — learn a switch for a patch mask
 - `DELETE /api/v1/footswitches/learn` — cancel active assignment learning
 - `GET /api/v1/presets` — list stored preset IDs and names
 - `GET /api/v1/presets?id=1A` — retrieve a preset

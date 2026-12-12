@@ -9,24 +9,31 @@ import {
 
 const ENABLE_TOGGLE = 'effect_enabled_toggle';
 const LOOPER_COMMAND = 'looper_command';
+const PATCH_SELECT = 'patch_select';
 const NO_LEARNING = { active: false, type: ENABLE_TOGGLE, lane: -1, slot: -1, track: -1, parameter: '' };
 const normalizeAction = (action) => ({
   button: action.button,
   type: action.typeName || (String(action.type || '').startsWith('footswitch_') ? ENABLE_TOGGLE : action.type) || ENABLE_TOGGLE,
   ...(action.typeName === LOOPER_COMMAND || action.type === LOOPER_COMMAND
     ? { track: action.track }
-    : { lane: action.lane, slot: action.slot }),
+    : action.typeName === PATCH_SELECT || action.type === PATCH_SELECT
+      ? { patchKey: action.patchKey || action.patch_key, mask: action.mask }
+      : { lane: action.lane, slot: action.slot }),
   ...(action.parameter ? { parameter: action.parameter } : {}),
 });
-const actionKey = ({ button, type = ENABLE_TOGGLE, lane, slot, track, parameter = '' }) => (
+const actionKey = ({ button, type = ENABLE_TOGGLE, lane, slot, track, patchKey, parameter = '' }) => (
   type === LOOPER_COMMAND
     ? `${button}:${type}:track:${track}`
-    : `${button}:${type}:${lane}:${slot}:${parameter}`
+    : type === PATCH_SELECT
+      ? `${button}:${type}:${patchKey}`
+      : `${button}:${type}:${lane}:${slot}:${parameter}`
 );
 const sameTarget = (left, right) => left.type === right.type && (left.type === LOOPER_COMMAND
   ? left.track === right.track
-  : left.lane === right.lane && left.slot === right.slot
-    && (left.parameter || '') === (right.parameter || ''));
+  : left.type === PATCH_SELECT
+    ? left.patchKey === (right.patchKey || right.patch_key)
+    : left.lane === right.lane && left.slot === right.slot
+      && (left.parameter || '') === (right.parameter || ''));
 
 function normalizeState(state) {
   const actions = (state.actions || state.assignments || []).map(normalizeAction);
@@ -149,6 +156,8 @@ export function useFootswitches(commands, showError) {
           lane: event.lane,
           slot: event.slot,
           track: event.track,
+          patchKey: event.patchKey,
+          mask: event.mask,
           parameter: event.parameter || '',
         },
       }));

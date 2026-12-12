@@ -105,6 +105,14 @@ export class CommandManager {
                 typeName: fields[3],
                 track: Number(fields[4]),
               }
+              : fields[3] === 'patch_select'
+                ? {
+                  type: fields[1],
+                  button: Number(fields[2]),
+                  typeName: fields[3],
+                  patchKey: fields[4],
+                  mask: fields[5],
+                }
               : {
                 type: fields[1],
                 button: Number(fields[2]),
@@ -130,6 +138,8 @@ export class CommandManager {
           } else if (fields[1] === 'footswitch_action_learn_started' && fields.length >= 4) {
             bridgeEvent = fields[2] === 'looper_command'
               ? { type: fields[1], typeName: fields[2], track: Number(fields[3]) }
+              : fields[2] === 'patch_select'
+                ? { type: fields[1], typeName: fields[2], patchKey: fields[3], mask: fields[4] }
               : {
                 type: fields[1],
                 typeName: fields[2],
@@ -139,6 +149,8 @@ export class CommandManager {
               };
           } else if (fields[1] === 'footswitch_learn_cancelled') {
             bridgeEvent = { type: fields[1] };
+          } else if (fields[1] === 'patch_selected' && fields.length === 4) {
+            bridgeEvent = { type: fields[1], patchKey: fields[2], mask: fields[3] };
           }
           this.eventListeners.forEach((listener) => listener(bridgeEvent));
           return;
@@ -275,6 +287,7 @@ export class CommandManager {
   disconnect(targetLane, targetSlot) { return this.send(`disconnect ${targetLane} ${targetSlot}`); }
   set(lane, slot, parameter, value) { return this.send(`set ${lane} ${slot} ${parameter} ${value}`); }
   bypass(lane, slot, enabled) { return this.send(`bypass ${lane} ${slot} ${enabled ? 1 : 0}`); }
+  applyEffectStates(mask) { return this.send(`states 0x${mask}`); }
   level(lane, value) { return this.send(`level ${lane} ${value}`); }
   inputLevel(lane, value) { return this.send(`input_level ${lane} ${value}`); }
 }

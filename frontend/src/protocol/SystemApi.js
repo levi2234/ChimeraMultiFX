@@ -46,6 +46,10 @@ function footswitchParameters(button, laneOrAction, slot) {
     type: action.type || 'effect_enabled_toggle',
   });
   if (action.type === 'looper_command') parameters.set('track', action.track);
+  else if (action.type === 'patch_select') {
+    parameters.set('patch_key', action.patchKey || action.patch_key);
+    parameters.set('mask', action.mask);
+  }
   else {
     parameters.set('lane', action.lane);
     parameters.set('slot', action.slot);

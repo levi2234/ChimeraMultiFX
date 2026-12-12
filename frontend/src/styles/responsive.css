@@ -7,7 +7,7 @@
 }
 
 @media (max-width: 840px) {
-  .touch-app { grid-template-rows: 70px minmax(0, 1fr); }
+  .touch-app { grid-template-rows: 70px 48px minmax(0, 1fr); }
   .app-header { gap: 9px; padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); }
   .brand-mark { flex-basis: 52px; font-size: 2.55rem; }
   .brand-copy small { display: none; }
@@ -36,7 +36,7 @@
 }
 
 @media (max-width: 600px) {
-  .touch-app { grid-template-rows: 62px minmax(0, 1fr); }
+  .touch-app { grid-template-rows: 62px 46px minmax(0, 1fr); }
   .app-header { gap: 7px; padding-block: 6px; }
   .brand-mark { flex-basis: 44px; font-size: 2.15rem; }
   .brand-copy { display: none; }
@@ -107,7 +107,7 @@
 }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .touch-app { grid-template-rows: 56px minmax(0, 1fr); }
+  .touch-app { grid-template-rows: 56px 46px minmax(0, 1fr); }
   .app-header { padding-block: 5px; }
   .brand-mark { font-size: 2rem; }
   .header-status, .settings-action, .looper-action { height: 42px; }

@@ -31,6 +31,7 @@
 //   toggle <lane> <slot> enabled             → toggle effect bypass state
 //   toggle <lane> <slot> param <name>        → toggle a binary parameter
 //   bypass <lane> <slot> <0|1>               → enable/disable effect
+//   states <hex-mask>                         → apply all pedal bypass states together
 //   clear <lane>                             → remove all effects
 //   route <lane> <input> <output>            → set lane I/O
 //   split <lane> <slot>                      → split Path A into its paired Path B
@@ -312,6 +313,7 @@ private:
         else if (strcmp(tokens[0], "validate") == 0) CmdValidate(tokens, n);
         else if (strcmp(tokens[0], "toggle") == 0) CmdToggle(tokens, n);
         else if (strcmp(tokens[0], "bypass") == 0) CmdBypass(tokens, n);
+        else if (strcmp(tokens[0], "states") == 0) CmdStates(tokens, n);
         else if (strcmp(tokens[0], "clear") == 0)  CmdClear(tokens, n);
         else if (strcmp(tokens[0], "route") == 0)  CmdRoute(tokens, n);
         else if (strcmp(tokens[0], "split") == 0)  CmdSplit(tokens, n);
@@ -614,6 +616,26 @@ private:
         Reply("OK bypass lane %d slot %d = %s\n", lane, slot, enabled ? "on" : "off");
     }
 
+    // ─── states <hex-mask> ──────────────────────────────────────────────────
+    void CmdStates(char** t, int n) {
+        if (n < 2 || strlen(t[1]) < 3 || strlen(t[1]) > 10
+            || t[1][0] != '0' || (t[1][1] != 'x' && t[1][1] != 'X')) {
+            Reply("ERR usage: states 0x<up-to-8-hex-digits>\n");
+            return;
+        }
+        char* end = nullptr;
+        const unsigned long parsed = strtoul(t[1], &end, 0);
+        if (end == t[1] || *end != '\0') {
+            Reply("ERR invalid effect state mask\n");
+            return;
+        }
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->ApplyEffectEnabledMask(static_cast<uint32_t>(parsed));
+        }
+        Reply("OK effect states applied\n");
+    }
+
     // ─── clear <lane> ────────────────────────────────────────────────────────
     void CmdClear(char** t, int n) {
         if (n < 2) { Reply("ERR usage: clear <lane>\n"); return; }
@@ -912,7 +934,7 @@ private:
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"outputs\":[\"out1\",\"out2\",\"both\",\"none\"],");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"clear\",\"route\",\"split\",\"unsplit\",\"connect\",\"disconnect\",\"level\",\"input_level\",\"params\",");
+             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"states\",\"clear\",\"route\",\"split\",\"unsplit\",\"connect\",\"disconnect\",\"level\",\"input_level\",\"params\",");
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"looper\",\"looper status\",\"looper trigger\",\"looper clear\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);

@@ -102,8 +102,17 @@ bool validParameter(const char* parameter) {
 	return true;
 }
 
+bool validPatchData(const char* patchData) {
+	if (!patchData || patchData[16] != '\0') return false;
+	for (uint8_t index = 0; index < 16; ++index) {
+		if (!isxdigit(static_cast<unsigned char>(patchData[index]))) return false;
+	}
+	return true;
+}
+
 bool validAction(const ButtonManager::Action& action) {
 	if (action.button >= ButtonManager::ButtonCount) return false;
+	if (action.type == ButtonManager::ActionType::PatchSelect) return validPatchData(action.parameter);
 	if (action.type == ButtonManager::ActionType::LooperCommand) {
 		return action.track >= 0 && action.track < LooperTrackCount;
 	}
@@ -114,6 +123,9 @@ bool validAction(const ButtonManager::Action& action) {
 
 bool sameAction(const ButtonManager::Action& left, const ButtonManager::Action& right) {
 	if (left.button != right.button || left.type != right.type) return false;
+	if (left.type == ButtonManager::ActionType::PatchSelect) {
+		return strncmp(left.parameter, right.parameter, 8) == 0;
+	}
 	if (left.type == ButtonManager::ActionType::LooperCommand) return left.track == right.track;
 	return left.lane == right.lane && left.slot == right.slot
 		&& (left.type == ButtonManager::ActionType::EffectToggle
@@ -236,7 +248,9 @@ void dispatchShort(uint8_t button) {
 		const ButtonManager::Action& action = actions[index];
 		if (action.button != button) continue;
 		String command;
-		if (action.type == ButtonManager::ActionType::LooperCommand) {
+		if (action.type == ButtonManager::ActionType::PatchSelect) {
+			command = "states 0x" + String(action.parameter + 8);
+		} else if (action.type == ButtonManager::ActionType::LooperCommand) {
 			command = "looper trigger " + String(action.track);
 		} else {
 			command = "toggle " + String(action.lane) + " " + String(action.slot);
@@ -248,7 +262,10 @@ void dispatchShort(uint8_t button) {
 			reply.body.isEmpty() ? "no reply" : reply.body.c_str());
 		if (!reply.complete || reply.body.startsWith("ERR")) continue;
 		const int valuePosition = reply.body.indexOf('=');
-		if (action.type == ButtonManager::ActionType::LooperCommand) {
+		if (action.type == ButtonManager::ActionType::PatchSelect) {
+			BridgeServer::notifyPatchSelected(String(action.parameter).substring(0, 8),
+				String(action.parameter).substring(8, 16));
+		} else if (action.type == ButtonManager::ActionType::LooperCommand) {
 			continue;
 		} else if (action.type == ButtonManager::ActionType::EffectToggle) {
 			String enabledValue = valuePosition >= 0
@@ -398,6 +415,7 @@ bool actionAt(uint8_t index, Action& action) {
 const char* actionTypeName(ActionType type) {
 	if (type == ActionType::ParameterToggle) return "effect_parameter_toggle";
 	if (type == ActionType::LooperCommand) return "looper_command";
+	if (type == ActionType::PatchSelect) return "patch_select";
 	return "effect_enabled_toggle";
 }
 
@@ -414,13 +432,63 @@ bool parseActionType(const String& name, ActionType& type) {
 		type = ActionType::LooperCommand;
 		return true;
 	}
+	if (name == "patch_select") {
+		type = ActionType::PatchSelect;
+		return true;
+	}
 	return false;
 }
 
 bool addAction(const Action& action) {
 	if (!validAction(action)) return false;
+	if (action.type == ActionType::PatchSelect) {
+		if (storedActionCount >= MaxActions) {
+			bool replacesExisting = false;
+			for (uint8_t index = 0; index < storedActionCount; ++index) {
+				if (actions[index].button == action.button) replacesExisting = true;
+			}
+			if (!replacesExisting) return false;
+		}
+		Action previousActions[MaxActions] = {};
+		memcpy(previousActions, actions, sizeof(actions));
+		const uint8_t previousCount = storedActionCount;
+		uint8_t nextCount = 0;
+		for (uint8_t index = 0; index < previousCount; ++index) {
+			if (previousActions[index].button == action.button) continue;
+			actions[nextCount++] = previousActions[index];
+		}
+		actions[nextCount++] = action;
+		storedActionCount = nextCount;
+		memset(actions + storedActionCount, 0,
+			sizeof(actions) - storedActionCount * sizeof(Action));
+		rebuildAssignmentMasks();
+		if (!saveAssignments()) {
+			memcpy(actions, previousActions, sizeof(actions));
+			storedActionCount = previousCount;
+			rebuildAssignmentMasks();
+			return false;
+		}
+		for (uint8_t index = 0; index < previousCount; ++index) {
+			const Action& previous = previousActions[index];
+			if (previous.button != action.button) continue;
+			const bool samePatchRecall = previous.type == ActionType::PatchSelect
+				&& strncmp(previous.parameter, action.parameter, 8) == 0
+				&& strcmp(previous.parameter, action.parameter) == 0;
+			if (!samePatchRecall) BridgeServer::notifyFootswitchActionUnassigned(previous);
+		}
+		return true;
+	}
 	for (uint8_t index = 0; index < storedActionCount; ++index) {
-		if (sameAction(actions[index], action)) return true;
+		if (!sameAction(actions[index], action)) continue;
+		if (action.type != ActionType::PatchSelect
+			|| strcmp(actions[index].parameter, action.parameter) == 0) return true;
+		const Action previous = actions[index];
+		actions[index] = action;
+		if (!saveAssignments()) {
+			actions[index] = previous;
+			return false;
+		}
+		return true;
 	}
 	if (storedActionCount >= MaxActions) return false;
 	actions[storedActionCount++] = action;

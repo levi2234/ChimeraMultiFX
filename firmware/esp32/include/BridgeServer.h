@@ -8,6 +8,7 @@ namespace BridgeServer {
 void setupRoutes(WebServer& server, WebSocketsServer& webSocket);
 void processPendingActions();
 void notifySlotChanged(uint8_t lane, uint8_t slot, bool enabled);
+void notifyPatchSelected(const String& patchKey, const String& mask);
 void notifyEffectParameterChanged(uint8_t lane, uint8_t slot, const char* parameter, float value);
 void notifyFootswitchActionAssigned(const ButtonManager::Action& action);
 void notifyFootswitchActionUnassigned(const ButtonManager::Action& action);

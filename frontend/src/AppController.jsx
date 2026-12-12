@@ -6,6 +6,8 @@ import { useFootswitches } from './hooks/useFootswitches.js';
 import { CommandManager } from './protocol/CommandManager.js';
 import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
 import { effectId } from './effects.js';
+import { PatchBar } from './components/PatchBar.jsx';
+import { effectBoardSignature, effectEnabledMask, readEffectPatches, writeEffectPatches } from './patches.js';
 import { inputFeedsEarlierLane } from './routing.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 import { tunerKey } from './tuner.js';
@@ -121,11 +123,18 @@ function validatePreset(preset, capabilities) {
   if (footswitchActions.length > MAX_FOOTSWITCH_ACTIONS) {
     throw new Error('Preset has too many footswitch actions');
   }
-  footswitchActions.forEach(({ button, type, lane, slot, track, parameter }) => {
+  footswitchActions.forEach(({ button, type, lane, slot, track, parameter, patchKey, mask }) => {
     if (type === 'looper_command') {
       if (!Number.isInteger(button) || button < 0 || button > 3
         || !Number.isInteger(track) || track < 0 || track > 2) {
         throw new Error('Invalid looper footswitch assignment');
+      }
+      return;
+    }
+    if (type === 'patch_select') {
+      if (!Number.isInteger(button) || button < 0 || button > 3
+        || !/^[0-9a-f]{8}$/i.test(patchKey || '') || !/^[0-9a-f]{8}$/i.test(mask || '')) {
+        throw new Error('Invalid patch footswitch assignment');
       }
       return;
     }
@@ -173,6 +182,9 @@ export function AppController() {
   const [activePreset, setActivePreset] = useState(null);
   const [presetCatalog, setPresetCatalog] = useState([]);
   const [presetStorage, setPresetStorage] = useState({ available: false, writable: false, error: '' });
+  const [effectPatches, setEffectPatches] = useState(readEffectPatches);
+  const patchBoard = useMemo(() => effectBoardSignature(lanes), [lanes]);
+  const patchMask = useMemo(() => effectEnabledMask(lanes), [lanes]);
   const lanesRef = useRef(lanes);
   const previousConnection = useRef(connection);
   const commandRef = useRef(null);
@@ -352,6 +364,10 @@ export function AppController() {
   }, []);
 
   useEffect(() => {
+    writeEffectPatches(effectPatches);
+  }, [effectPatches]);
+
+  useEffect(() => {
     lanesRef.current = lanes;
   }, [lanes]);
 
@@ -447,6 +463,18 @@ export function AppController() {
             : effect),
         };
       }));
+      setDaisyOnline(true);
+      return;
+    }
+    if (bridgeEvent.type === 'patch_selected') {
+      const enabledMask = Number.parseInt(bridgeEvent.mask, 16) >>> 0;
+      setLanes((current) => current.map((lane) => ({
+        ...lane,
+        effects: lane.effects.map((effect) => ({
+          ...effect,
+          enabled: ((enabledMask >>> (lane.lane * 8 + effect.slot)) & 1) === 1,
+        })),
+      })));
       setDaisyOnline(true);
     }
   }), [commands]);
@@ -611,10 +639,12 @@ export function AppController() {
       tempo_bpm: currentTempo.bpm,
       lanes: capturedLanes,
       footswitch_actions: (footswitches?.actions || []).map(({
-        button, type, lane, slot, track, parameter,
+        button, type, lane, slot, track, parameter, patchKey, mask,
       }) => (type === 'looper_command'
         ? { button, type, track }
-        : { button, type, lane, slot, ...(parameter ? { parameter } : {}) })),
+        : type === 'patch_select'
+          ? { button, type, patchKey, mask }
+          : { button, type, lane, slot, ...(parameter ? { parameter } : {}) })),
       footswitch_assignments: (footswitches?.assignments || [])
         .map(({ button, lane, slot }) => ({ button, lane, slot })),
     };
@@ -731,6 +761,30 @@ export function AppController() {
     }
   }, [activePreset?.id, refreshPresetCatalog, showError]);
 
+  const saveEffectPatch = useCallback((name) => {
+    const patch = {
+      id: `patch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      name: name.trim(),
+      board: patchBoard,
+      mask: patchMask,
+    };
+    setEffectPatches((current) => [...current, patch]);
+  }, [patchBoard, patchMask]);
+
+  const applyEffectPatch = useCallback(async (patch) => {
+    if (!daisyOnline) {
+      showError('Daisy unavailable; cannot apply patch');
+      return;
+    }
+    if (patch.board !== patchBoard) {
+      showError('This patch was saved for a different effect board');
+      return;
+    }
+    await mutate(() => commands.applyEffectStates(patch.mask), {
+      laneIndexes: Array.from({ length: info.max_lanes }, (_, lane) => lane),
+    });
+  }, [commands, daisyOnline, info.max_lanes, mutate, patchBoard]);
+
   const selectedEffect = useMemo(() => {
     if (sheet?.type !== 'parameter' && sheet?.type !== 'tuner') return null;
     return lanes[sheet.lane]?.effects.find((effect) => effect.slot === sheet.slot) || sheet.effect || null;
@@ -758,6 +812,19 @@ export function AppController() {
         onLooper={() => setSheet((current) => current?.type === 'looper' ? null : { type: 'looper' })}
         onRefresh={refresh}
         onSettings={() => setSheet((current) => current?.type === 'settings' ? null : { type: 'settings' })}
+      />
+      <PatchBar
+        patches={effectPatches}
+        board={patchBoard}
+        mask={patchMask}
+        busy={busy}
+        disabled={!daisyOnline || lanes.every((lane) => lane.effects.length === 0)}
+        footswitches={footswitches}
+        onApply={applyEffectPatch}
+        onSave={saveEffectPatch}
+        onRemove={(id) => setEffectPatches((current) => current.filter((patch) => patch.id !== id))}
+        onFootswitchLearn={learnFootswitch}
+        onFootswitchUnassign={removeFootswitchAssignment}
       />
       <GridSystem
         lanes={lanes}
