@@ -41,7 +41,6 @@ export function PatchBar({ patches, board, mask, busy, disabled, footswitches, o
                 title={matchesBoard ? `Apply ${patch.name}` : 'Saved for a different effect board'}
               >
                 <span>{patch.name}</span>
-                {active && <i aria-hidden="true">✓</i>}
               </button>
               <button
                 type="button"

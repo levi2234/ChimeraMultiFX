@@ -39,7 +39,6 @@
 .patch-choice, .patch-remove, .patch-add, .patch-save-form button { min-height: 32px; border: 0; background: transparent; color: var(--ink); font: inherit; }
 .patch-choice { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; font-size: .65rem; font-weight: 700; white-space: nowrap; }
 .patch-choice:disabled { cursor: default; }
-.patch-choice i { color: #347e69; font-size: .65rem; font-style: normal; }
 .patch-choice:not(:disabled):hover { color: #347e69; }
 .patch-choice-group:not(.is-active) .patch-choice:disabled { opacity: .48; }
 .patch-remove { width: 25px; border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent); color: var(--muted); font-size: .86rem; }
