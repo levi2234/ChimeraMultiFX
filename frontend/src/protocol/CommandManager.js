@@ -43,7 +43,7 @@ export class CommandManager {
     this.eventListeners = new Set();
   }
 
-  connect() {
+  openEventSocket() {
     if (this.socket && this.socket.readyState === 1) return Promise.resolve(true);
     if (this.socket && this.socket.readyState === 0 && this.connectionPromise) return this.connectionPromise;
     if (!('WebSocket' in window)) return Promise.resolve(false);
@@ -177,7 +177,7 @@ export class CommandManager {
     this.reconnectDelayMs = Math.min(delay * 2, 8000);
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
-      this.connect().catch(() => {});
+      this.openEventSocket().catch(() => {});
     }, delay);
   }
 
@@ -269,7 +269,7 @@ export class CommandManager {
   route(lane, input, output) { return this.send(`route ${lane} ${input} ${output}`); }
   split(lane, slot) { return this.send(`split ${lane} ${slot}`); }
   unsplit(lane) { return this.send(`unsplit ${lane}`); }
-  connect(sourceLane, sourceSlot, targetLane, targetSlot) {
+  connectEffects(sourceLane, sourceSlot, targetLane, targetSlot) {
     return this.send(`connect ${sourceLane} ${sourceSlot} ${targetLane} ${targetSlot}`);
   }
   disconnect(targetLane, targetSlot) { return this.send(`disconnect ${targetLane} ${targetSlot}`); }

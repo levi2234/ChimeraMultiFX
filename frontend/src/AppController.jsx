@@ -313,6 +313,7 @@ export function AppController() {
   }, [cancelLearn, commands, footswitches, info, mutate, replaceAssignments]);
 
   const initialize = useCallback(async ({ background = false } = {}) => {
+    commands.openEventSocket().catch(() => setConnection('http'));
     if (!background) setBusy(true);
     let lastError;
     try {
@@ -328,7 +329,6 @@ export function AppController() {
       if (capabilities.commands?.includes('tempo')) setTempo(await commands.tempo());
       if (capabilities.commands?.includes('looper status')) setLooper(await commands.looperStatus());
       setDaisyOnline(true);
-      commands.connect().catch(() => setConnection('http'));
       if (!background) setBusy(false);
       return;
     } catch (problem) {
@@ -520,7 +520,7 @@ export function AppController() {
       showError('Connections must flow forward through the effects');
       return;
     }
-    await mutate(() => commands.connect(sourceLane, sourceSlot, targetLane, targetSlot), {
+    await mutate(() => commands.connectEffects(sourceLane, sourceSlot, targetLane, targetSlot), {
       laneIndexes: [sourceLane, targetLane],
     });
   }, [commands, info, mutate, showError]);
@@ -629,7 +629,7 @@ export function AppController() {
     for (const lane of preset.lanes) {
       for (let targetSlot = 0; targetSlot < lane.effects.length; targetSlot += 1) {
         const source = lane.effects[targetSlot].input_from;
-        if (source) await commands.connect(source.lane, source.slot, lane.lane, targetSlot);
+        if (source) await commands.connectEffects(source.lane, source.slot, lane.lane, targetSlot);
       }
     }
     for (const lane of preset.lanes) {
