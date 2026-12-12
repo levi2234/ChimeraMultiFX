@@ -58,7 +58,7 @@ export function Lane({ lane, branchFrom = -1, metadata, telemetry, onOpenEffect,
   const emptyBranchTarget = lane.lane % 2 === 1 && lane.effects.length === 0;
   return (
     <section class={`lane-row ${primary ? 'is-primary' : ''} ${lane.active ? 'is-active' : ''}`} data-lane-index={lane.lane} aria-label={`Lane ${lane.lane + 1}`}>
-      <Endpoint side="input" value={lane.input} lane={lane.lane} splitFrom={branchFrom} connectionTarget={emptyBranchTarget} onPress={() => onRoute(lane.lane)} />
+      <Endpoint side="input" value={lane.input} lane={lane.lane} splitFrom={branchFrom} connectionTarget={emptyBranchTarget} onPress={() => onRoute(lane.lane, 'input')} />
       <div class="chain-scroll">
         <div class="signal-line" aria-hidden="true" />
         <div class="chain-content">
@@ -97,7 +97,7 @@ export function Lane({ lane, branchFrom = -1, metadata, telemetry, onOpenEffect,
           <button type="button" class="add-node" onClick={() => onAdd(lane.lane)} aria-label={`Add effect to end of lane ${lane.lane + 1}`}>+</button>
         </div>
       </div>
-      <Endpoint side="output" value={lane.output} onPress={() => onRoute(lane.lane)} />
+      <Endpoint side="output" value={lane.output} onPress={() => onRoute(lane.lane, 'output')} />
     </section>
   );
 }

@@ -37,7 +37,8 @@
 //   unsplit <lane>                            → remove the paired split
 //   connect <sl> <ss> <tl> <ts>              → patch one effect output to a later input
 //   disconnect <lane> <slot>                 → restore an effect's serial input
-//   level <lane> <value>                     → set lane level
+//   input_level <lane> <value>               → set level before lane effects
+//   level <lane> <value>                     → set level after lane effects
 //   params <lane> <slot>                     → list effect's param names
 //   telemetry <lane> <slot>                  → read effect live telemetry
 //   status                                   → full router state as JSON
@@ -318,6 +319,7 @@ private:
         else if (strcmp(tokens[0], "connect") == 0) CmdConnect(tokens, n);
         else if (strcmp(tokens[0], "disconnect") == 0) CmdDisconnect(tokens, n);
         else if (strcmp(tokens[0], "level") == 0)  CmdLevel(tokens, n);
+        else if (strcmp(tokens[0], "input_level") == 0) CmdInputLevel(tokens, n);
         else if (strcmp(tokens[0], "params") == 0) CmdParams(tokens, n);
         else if (strcmp(tokens[0], "telemetry") == 0) CmdTelemetry(tokens, n);
         else if (strcmp(tokens[0], "status") == 0) CmdStatus(tokens, n);
@@ -744,6 +746,23 @@ private:
         ReplyLevel(lane, level);
     }
 
+    // ─── input_level <lane> <value> ─────────────────────────────────────────
+    void CmdInputLevel(char** t, int n) {
+        if (n < 3) { Reply("ERR usage: input_level <lane> <value>\n"); return; }
+        const int lane = atoi(t[1]);
+        if (!ValidLane(lane)) return;
+
+        float level = static_cast<float>(atof(t[2]));
+        if (!std::isfinite(level)) { Reply("ERR input level must be finite\n"); return; }
+        if (level < 0.0f) level = 0.0f;
+        if (level > 2.0f) level = 2.0f;
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].input_level = level;
+        }
+        ReplyInputLevel(lane, level);
+    }
+
     // ─── status [lane <lane>|slot <lane> <slot>] ─────────────────────────────
     void CmdStatus(char** t, int n) {
         if (n == 1) {
@@ -768,12 +787,14 @@ private:
         int pos = 0;
         auto& lane = router_->lanes[lane_index];
         Append(json_buf_, JSON_BUF_LEN, pos,
-               "{\"lane\":%d,\"active\":%s,\"input\":\"%s\",\"output\":\"%s\",\"split_slot\":%d,\"level\":",
+               "{\"lane\":%d,\"active\":%s,\"input\":\"%s\",\"output\":\"%s\",\"split_slot\":%d,\"input_level\":",
                lane_index,
                lane.active ? "true" : "false",
                InputName(lane.input),
                OutputName(lane.output),
                lane.split_slot);
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, lane.input_level, 4);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"level\":");
         AppendFloat(json_buf_, JSON_BUF_LEN, pos, lane.level, 4);
         Append(json_buf_, JSON_BUF_LEN, pos, ",\"effects\":[");
         for (int slot = 0; slot < lane.count; slot++) {
@@ -891,7 +912,7 @@ private:
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"outputs\":[\"out1\",\"out2\",\"both\",\"none\"],");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"clear\",\"route\",\"split\",\"unsplit\",\"connect\",\"disconnect\",\"level\",\"params\",");
+             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"clear\",\"route\",\"split\",\"unsplit\",\"connect\",\"disconnect\",\"level\",\"input_level\",\"params\",");
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"looper\",\"looper status\",\"looper trigger\",\"looper clear\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);
@@ -1181,6 +1202,14 @@ private:
     void ReplyLevel(int lane, float value) {
         int pos = 0;
         Append(tx_buf_, TX_BUF_LEN, pos, "OK level lane %d = ", lane);
+        AppendFloat(tx_buf_, TX_BUF_LEN, pos, value, 2);
+        Append(tx_buf_, TX_BUF_LEN, pos, "\n");
+        SendBuffer(tx_buf_, pos);
+    }
+
+    void ReplyInputLevel(int lane, float value) {
+        int pos = 0;
+        Append(tx_buf_, TX_BUF_LEN, pos, "OK input level lane %d = ", lane);
         AppendFloat(tx_buf_, TX_BUF_LEN, pos, value, 2);
         Append(tx_buf_, TX_BUF_LEN, pos, "\n");
         SendBuffer(tx_buf_, pos);

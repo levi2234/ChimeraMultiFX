@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { GridSystem } from './components/GridSystem.jsx';
 import { Header } from './components/Header.jsx';
-import { EffectLibrarySheet, LooperSheet, ParameterSheet, PresetSheet, RouteSheet, SettingsSheet, TunerSheet } from './components/Sheets.jsx';
+import { EffectLibrarySheet, InputSheet, LooperSheet, OutputSheet, ParameterSheet, PresetSheet, SettingsSheet, TunerSheet } from './components/Sheets.jsx';
 import { useFootswitches } from './hooks/useFootswitches.js';
 import { CommandManager } from './protocol/CommandManager.js';
 import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
@@ -38,7 +38,11 @@ function normalizeEffect(effect) {
 }
 
 function normalizeLane(lane) {
-  return lane ? { ...lane, effects: lane.effects?.map(normalizeEffect) || [] } : lane;
+  return lane ? {
+    ...lane,
+    input_level: Number.isFinite(lane.input_level) ? lane.input_level : 1,
+    effects: lane.effects?.map(normalizeEffect) || [],
+  } : lane;
 }
 
 function presetIdentity(id) {
@@ -79,6 +83,8 @@ function validatePreset(preset, capabilities) {
     if (lane?.lane !== laneIndex || !inputs.has(lane.input) || !outputs.has(lane.output)
       || !inputFeedsEarlierLane(lane.input, laneIndex)
       || !Number.isFinite(lane.level) || lane.level < 0 || lane.level > 2
+      || (lane.input_level !== undefined
+        && (!Number.isFinite(lane.input_level) || lane.input_level < 0 || lane.input_level > 2))
       || !Array.isArray(lane.effects) || lane.effects.length > capabilities.max_slots
       || !Number.isInteger(splitSlot) || splitSlot < -1 || splitSlot > lane.effects.length
       || (laneIndex % 2 !== 0 && splitSlot >= 0)) {
@@ -144,6 +150,7 @@ const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane)
   input: lane === 0 ? 'in1' : lane === 1 ? 'in2' : 'none',
   output: lane === 0 ? 'out1' : lane === 1 ? 'out2' : 'none',
   split_slot: -1,
+  input_level: 1,
   level: 1,
   effects: [],
 }));
@@ -590,6 +597,7 @@ export function AppController() {
         input: lane.input,
         output: lane.output,
         split_slot: lane.split_slot ?? -1,
+        input_level: lane.input_level ?? 1,
         level: lane.level,
         effects,
       });
@@ -616,6 +624,7 @@ export function AppController() {
     for (let laneIndex = 0; laneIndex < info.max_lanes; laneIndex += 1) await commands.clear(laneIndex);
     for (const lane of preset.lanes) {
       await commands.route(lane.lane, lane.input, lane.output);
+      await commands.inputLevel(lane.lane, lane.input_level ?? 1);
       await commands.level(lane.lane, lane.level);
       for (let slot = 0; slot < lane.effects.length; slot += 1) {
         const effect = lane.effects[slot];
@@ -726,7 +735,7 @@ export function AppController() {
     if (sheet?.type !== 'parameter' && sheet?.type !== 'tuner') return null;
     return lanes[sheet.lane]?.effects.find((effect) => effect.slot === sheet.slot) || sheet.effect || null;
   }, [lanes, sheet]);
-  const routedLane = sheet?.type === 'route' ? lanes[sheet.lane] : null;
+  const routedLane = sheet?.type === 'input' || sheet?.type === 'output' ? lanes[sheet.lane] : null;
 
   return (
     <div class="touch-app">
@@ -766,7 +775,7 @@ export function AppController() {
         onAdd={(lane, slot) => info?.offline
           ? showError('Daisy unavailable; retry refresh')
           : setSheet({ type: 'library', lane, slot })}
-        onRoute={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'route', lane })}
+        onRoute={(lane, side) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: side, lane })}
         onMove={moveEffect}
         onConnectEffect={connectEffects}
         onDisconnectEffect={disconnectEffect}
@@ -887,12 +896,27 @@ export function AppController() {
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet?.type === 'route' && routedLane && (
-        <RouteSheet
+      {sheet?.type === 'input' && routedLane && (
+        <InputSheet
           lane={routedLane}
           allLanes={lanes}
           info={info}
-          onRoute={(input, output) => mutate(() => commands.route(routedLane.lane, input, output), {
+          onRoute={(input) => mutate(() => commands.route(routedLane.lane, input, routedLane.output), {
+            laneIndexes: [routedLane.lane],
+          })}
+          onInputLevel={(value) => mutate(() => commands.inputLevel(routedLane.lane, value), {
+            laneIndexes: [routedLane.lane],
+          })}
+          onEditPair={(pairLane) => setSheet({ type: 'output', lane: pairLane })}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet?.type === 'output' && routedLane && (
+        <OutputSheet
+          lane={routedLane}
+          allLanes={lanes}
+          info={info}
+          onRoute={(output) => mutate(() => commands.route(routedLane.lane, routedLane.input, output), {
             laneIndexes: [routedLane.lane],
           })}
           onSplit={(slot) => mutate(() => commands.split(routedLane.lane, slot), {
@@ -901,7 +925,6 @@ export function AppController() {
           onUnsplit={() => mutate(() => commands.unsplit(routedLane.lane), {
             laneIndexes: [routedLane.lane, routedLane.lane + 1],
           })}
-          onEditPair={(pairLane) => setSheet({ type: 'route', lane: pairLane })}
           onLevel={(value) => mutate(() => commands.level(routedLane.lane, value), {
             laneIndexes: [routedLane.lane],
           })}

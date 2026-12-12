@@ -1,5 +1,6 @@
 #pragma once
 #include "Effect.h"
+#include <cmath>
 
 // ============================================================
 // Router — Multi-lane parallel signal routing
@@ -46,6 +47,8 @@ public:
         int          input_source_slots[MAX_SLOTS] = {-1, -1, -1, -1, -1, -1, -1, -1};
         int          count  = 0;
         int          enabled_count = 0;
+        float        input_level = 1.0f;
+        float        input_level_smoothed = 1.0f;
         float        level  = 1.0f;
         bool         active = false;
         InputSource  input  = InputSource::In_None;
@@ -172,6 +175,9 @@ public:
     }
 
     void Init(float sample_rate) {
+        input_level_smoothing_coeff_ = sample_rate > 0.0f
+            ? 1.0f - expf(-1.0f / (sample_rate * 0.02f))
+            : 1.0f;
         for (int r = 0; r < MAX_LANES; r++) {
             for (int i = 0; i < lanes[r].count; i++) {
                 lanes[r].slots[i]->Init(sample_rate);
@@ -205,10 +211,11 @@ public:
                     continue;
                 }
 
-                const float input = ResolveInput(r, in1, in2);
+                const float input = ApplyInputLevel(lane, ResolveInput(r, in1, in2));
                 const float shared = ProcessRange(r, 0, lane.split_slot, input, effect_outputs);
                 const float main = ProcessRange(r, lane.split_slot, lane.count, shared, effect_outputs) * lane.level;
-                const float side = ProcessRange(r + 1, 0, branch.count, shared, effect_outputs) * branch.level;
+                const float branch_input = ApplyInputLevel(branch, shared);
+                const float side = ProcessRange(r + 1, 0, branch.count, branch_input, effect_outputs) * branch.level;
                 lane.last_out = main;
                 branch.last_out = side;
                 AccumulateOutput(main, lane.output, out1, out2);
@@ -222,7 +229,7 @@ public:
                 continue;
             }
 
-            float feed = ResolveInput(r, in1, in2);
+            float feed = ApplyInputLevel(lane, ResolveInput(r, in1, in2));
             float s = ProcessRange(r, 0, lane.count, feed, effect_outputs) * lane.level;
             lane.last_out = s;
 
@@ -295,6 +302,14 @@ public:
     Lane lanes[MAX_LANES];
 
 private:
+    float input_level_smoothing_coeff_ = 0.001f;
+
+    float ApplyInputLevel(Lane& lane, float signal) {
+        lane.input_level_smoothed += input_level_smoothing_coeff_
+            * (lane.input_level - lane.input_level_smoothed);
+        return signal * lane.input_level_smoothed;
+    }
+
     bool ValidEffectAddress(int lane, int slot) const {
         return lane >= 0 && lane < MAX_LANES && slot >= 0 && slot < lanes[lane].count;
     }

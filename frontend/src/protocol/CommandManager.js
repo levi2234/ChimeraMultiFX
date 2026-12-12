@@ -276,6 +276,7 @@ export class CommandManager {
   set(lane, slot, parameter, value) { return this.send(`set ${lane} ${slot} ${parameter} ${value}`); }
   bypass(lane, slot, enabled) { return this.send(`bypass ${lane} ${slot} ${enabled ? 1 : 0}`); }
   level(lane, value) { return this.send(`level ${lane} ${value}`); }
+  inputLevel(lane, value) { return this.send(`input_level ${lane} ${value}`); }
 }
 
 function parseProtocolJson(text) {

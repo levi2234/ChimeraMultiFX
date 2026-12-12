@@ -29,35 +29,36 @@ function outputLabel(output) {
   return output === 'none' ? 'Internal only' : endpointRouteLabel('output', output);
 }
 
-function RoutePreview({ lane, branchLane, branchParent }) {
-  if (branchParent >= 0) {
+function RouteSummary({ lane, allLanes, side }) {
+  const splitParent = lane.lane % 2 === 1 && allLanes[lane.lane - 1]?.split_slot >= 0
+    ? lane.lane - 1
+    : -1;
+  const pairedLane = lane.lane % 2 === 0 ? allLanes[lane.lane + 1] : null;
+
+  if (side === 'input') {
+    const source = splitParent >= 0 ? `SPLIT FROM FX ${splitParent + 1}` : endpointRouteLabel('input', lane.input);
     return (
-      <div class="route-preview is-branch" aria-label={`Signal flow: shared from FX ${branchParent + 1} into FX ${lane.lane + 1} to ${outputLabel(lane.output)}`}>
-        <span>Shared from FX {branchParent + 1}</span><i aria-hidden="true">→</i>
-        <strong>FX {lane.lane + 1}</strong><i aria-hidden="true">→</i><span>{outputLabel(lane.output)}</span>
+      <div class="route-summary" aria-label={`Signal input: ${source} into FX ${lane.lane + 1}`}>
+        <span>{source}</span><i aria-hidden="true">→</i><strong>FX {lane.lane + 1} INPUT</strong>
       </div>
     );
   }
 
-  if (lane.split_slot >= 0 && branchLane) {
+  if (lane.lane % 2 === 0 && lane.split_slot >= 0 && pairedLane) {
+    const shared = lane.split_slot === 0 ? 'SPLIT AT INPUT' : `SHARED THROUGH ${lane.split_slot} EFFECT${lane.split_slot === 1 ? '' : 'S'}`;
     return (
-      <div class="route-preview is-split" aria-label={`Signal flow: ${endpointRouteLabel('input', lane.input)} to a shared prefix, then lanes FX ${lane.lane + 1} and FX ${branchLane.lane + 1} to separate outputs`}>
-        <div><span>{endpointRouteLabel('input', lane.input)}</span><i aria-hidden="true">→</i><strong>Shared prefix</strong></div>
-        <div><small>A</small><i aria-hidden="true">→</i><strong>FX {lane.lane + 1}</strong><i aria-hidden="true">→</i><span>{outputLabel(lane.output)}</span></div>
-        <div><small>B</small><i aria-hidden="true">→</i><strong>FX {branchLane.lane + 1}</strong><i aria-hidden="true">→</i><span>{outputLabel(branchLane.output)}</span></div>
+      <div class="route-summary is-parallel" aria-label={`Shared signal through ${shared}; FX ${lane.lane + 1} to ${outputLabel(lane.output)}, FX ${pairedLane.lane + 1} to ${outputLabel(pairedLane.output)}`}>
+        <span>{shared}</span>
+        <div><strong>FX {lane.lane + 1}</strong><i aria-hidden="true">→</i><b>{outputLabel(lane.output)}</b></div>
+        <div><strong>FX {pairedLane.lane + 1}</strong><i aria-hidden="true">→</i><b>{outputLabel(pairedLane.output)}</b></div>
       </div>
     );
   }
 
-  const input = endpointRouteLabel('input', lane.input);
-  const output = outputLabel(lane.output);
+  const source = splitParent >= 0 ? `FROM FX ${splitParent + 1} SPLIT` : `FX ${lane.lane + 1}`;
   return (
-    <div class="route-preview" aria-label={`Signal flow: ${input} to FX ${lane.lane + 1} to ${output}`}>
-      <span>{endpointRouteLabel('input', lane.input)}</span>
-      <i aria-hidden="true">→</i>
-      <strong>FX {lane.lane + 1}</strong>
-      <i aria-hidden="true">→</i>
-      <span>{output}</span>
+    <div class="route-summary" aria-label={`Signal output: ${source} to ${outputLabel(lane.output)}`}>
+      <strong>{source}</strong><i aria-hidden="true">→</i><span>{outputLabel(lane.output)}</span>
     </div>
   );
 }
@@ -66,14 +67,14 @@ function SplitControl({ lane, branchLane, onSplit, onUnsplit }) {
   const enabled = lane.split_slot >= 0;
   const initialSlot = Math.min(3, lane.effects.length);
   return (
-    <section class="parallel-routing" aria-labelledby="parallel-routing-title">
+    <section class={`parallel-routing ${enabled ? 'is-enabled' : ''}`} aria-labelledby="parallel-routing-title">
       <header>
         <div>
-          <strong id="parallel-routing-title">Split into FX {branchLane.lane + 1}</strong>
-          <span>Effects before the split are shared; each lane after it runs independently.</span>
+          <strong id="parallel-routing-title">Split to FX {branchLane.lane + 1}</strong>
+          <span>Share effects before the split; route each side separately.</span>
         </div>
         {enabled
-          ? <button type="button" class="parallel-toggle is-enabled" onClick={onUnsplit}>REMOVE SPLIT</button>
+          ? <button type="button" class="parallel-toggle is-enabled" onClick={onUnsplit}>REMOVE</button>
           : <button type="button" class="parallel-toggle" onClick={() => onSplit(initialSlot)}>ADD SPLIT</button>}
       </header>
       {enabled && (
@@ -94,93 +95,139 @@ function SplitControl({ lane, branchLane, onSplit, onUnsplit }) {
 
 function SharedSource({ parentLane, onEditSplit }) {
   return (
-    <fieldset class="choice-group shared-source">
-      <legend>1 · Source</legend>
-      <p>FX {parentLane + 1} shares its signal here after the split point.</p>
-      <button type="button" onClick={onEditSplit}>EDIT FX {parentLane + 1} SPLIT</button>
-    </fieldset>
+    <div class="shared-source">
+      <div><strong>Shared from FX {parentLane + 1}</strong><span>This lane starts after its paired split point.</span></div>
+      <button type="button" onClick={onEditSplit}>EDIT SPLIT</button>
+    </div>
   );
 }
 
-function LaneLevel({ value, onLevel }) {
+function LaneGain({ label, hint, value, maximum, onChange }) {
   const [draft, setDraft] = useState(Number(value));
   useEffect(() => setDraft(Number(value)), [value]);
   const percentage = Math.round(draft * 100);
+  const maximumPercentage = Math.round(maximum * 100);
+  const reset = () => {
+    setDraft(1);
+    onChange(1);
+  };
 
   return (
-    <section class="lane-level" aria-labelledby="lane-level-title">
+    <section class="lane-level" aria-label={label}>
       <header>
-        <div>
-          <strong id="lane-level-title">Lane level</strong>
-          <span>Unity gain is 100%</span>
-        </div>
+        <div><strong>{label}</strong><span>{hint}</span></div>
         <output>{percentage}%</output>
       </header>
       <div class="level-control">
-        <span aria-hidden="true">0%</span>
+        <span>0%</span>
         <input
           type="range"
           min="0"
-          max="1.5"
+          max={maximum}
           step="0.01"
           value={draft}
-          style={{ '--level-progress': `${(draft / 1.5) * 100}%` }}
+          style={{ '--level-progress': `${(draft / maximum) * 100}%` }}
           onInput={(event) => setDraft(Number(event.currentTarget.value))}
-          onChange={(event) => onLevel(event.currentTarget.value)}
-          aria-label="Lane output level"
+          onChange={(event) => onChange(Number(event.currentTarget.value))}
+          aria-label={label}
         />
-        <span aria-hidden="true">150%</span>
+        <span>{maximumPercentage}%</span>
       </div>
-      <button type="button" class="unity-action" onClick={() => { setDraft(1); onLevel(1); }}>SET TO 100%</button>
+      {percentage !== 100 && <button type="button" class="unity-action" onClick={reset}>RESET TO 100%</button>}
     </section>
   );
 }
 
-export function RouteSheet({ lane, allLanes, info, onRoute, onSplit, onUnsplit, onEditPair, onLevel, onClear, onClose }) {
+function ClearLane({ lane, onClear }) {
+  return (
+    <div class="clear-lane-zone">
+      <div><strong>Clear effects</strong><span>Remove every effect from FX {lane + 1}.</span></div>
+      <button type="button" class="clear-lane danger-action" onClick={onClear}>CLEAR</button>
+    </div>
+  );
+}
+
+export function InputSheet({ lane, allLanes, info, onRoute, onInputLevel, onEditPair, onClose }) {
   const inputs = (info.inputs || []).filter((input) => inputFeedsEarlierLane(input, lane.lane));
+  const splitParent = lane.lane % 2 === 1 && allLanes[lane.lane - 1]?.split_slot >= 0
+    ? lane.lane - 1
+    : -1;
+  return (
+    <Sheet
+      title={`FX ${lane.lane + 1} Input`}
+      eyebrow="SIGNAL SOURCE"
+      onClose={onClose}
+      className="route-sheet input-route-sheet"
+      actions={<button type="button" class="route-done" onClick={onClose}>DONE</button>}
+    >
+      <div class="route-layout compact-route-layout">
+        <RouteSummary lane={lane} allLanes={allLanes} side="input" />
+        <div class="route-control-stack">
+          {splitParent >= 0
+            ? <SharedSource parentLane={splitParent} onEditSplit={() => onEditPair(splitParent)} />
+            : <ChoiceGroup
+              label="Input source"
+              hint="Choose a hardware input or an earlier FX lane."
+              side="input"
+              values={inputs}
+              selected={lane.input}
+              onSelect={onRoute}
+            />}
+          <LaneGain
+            label="Input volume"
+            hint="Before this lane’s effects · unity is 100%."
+            value={lane.input_level ?? 1}
+            maximum={2}
+            onChange={onInputLevel}
+          />
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+export function OutputSheet({ lane, allLanes, info, onRoute, onSplit, onUnsplit, onLevel, onClear, onClose }) {
   const branchParent = lane.lane % 2 === 1 && allLanes[lane.lane - 1]?.split_slot >= 0
     ? lane.lane - 1
     : -1;
   const branchLane = lane.lane % 2 === 0 ? allLanes[lane.lane + 1] : null;
   return (
     <Sheet
-      title={`Lane ${lane.lane + 1}`}
-      eyebrow="SIGNAL ROUTING"
+      title={`FX ${lane.lane + 1} Output`}
+      eyebrow="DESTINATION & LEVEL"
       onClose={onClose}
-      className="route-sheet"
+      className="route-sheet output-route-sheet"
       actions={<button type="button" class="route-done" onClick={onClose}>DONE</button>}
     >
-      <div class="route-layout">
-        <RoutePreview lane={lane} branchLane={branchLane} branchParent={branchParent} />
-        <div class="route-flow">
-          {branchParent >= 0
-            ? <SharedSource parentLane={branchParent} onEditSplit={() => onEditPair(branchParent)} />
-            : <ChoiceGroup
-              label="1 · Source"
-              hint="Choose a hardware input or an earlier FX lane"
-              side="input"
-              values={inputs}
-              selected={lane.input}
-              onSelect={(input) => onRoute(input, lane.output)}
-            />}
-          <div class="route-flow-arrow" aria-hidden="true">→</div>
-          <ChoiceGroup
-            label="2 · Destination"
-            hint="Choose an output, or keep this lane available internally"
-            side="output"
-            values={info.outputs}
-            selected={lane.output}
-            onSelect={(output) => onRoute(lane.input, output)}
-          />
-        </div>
+      <div class="route-layout compact-route-layout">
+        <RouteSummary lane={lane} allLanes={allLanes} side="output" />
+        <ChoiceGroup
+          label="Output destination"
+          hint="Choose where this lane sends its processed signal."
+          side="output"
+          values={info.outputs}
+          selected={lane.output}
+          onSelect={onRoute}
+        />
         {lane.lane % 2 === 0 && branchLane && (
-          <SplitControl lane={lane} branchLane={branchLane} onSplit={onSplit} onUnsplit={onUnsplit} />
+          <SplitControl
+            lane={lane}
+            branchLane={branchLane}
+            onSplit={onSplit}
+            onUnsplit={onUnsplit}
+          />
         )}
-        <LaneLevel value={lane.level} onLevel={onLevel} />
-        <div class="clear-lane-zone">
-          <div><strong>Clear effects</strong><span>Remove every effect from this lane.</span></div>
-          <button type="button" class="clear-lane danger-action" onClick={onClear}>CLEAR LANE</button>
-        </div>
+        {branchParent >= 0 && (
+          <div class="branch-output-note">This output is the FX {lane.lane + 1} side of the FX {branchParent + 1}/{lane.lane + 1} split.</div>
+        )}
+        <LaneGain
+          label="Output volume"
+          hint="After this lane’s effects · unity is 100%."
+          value={lane.level}
+          maximum={1.5}
+          onChange={onLevel}
+        />
+        <ClearLane lane={lane.lane} onClear={onClear} />
       </div>
     </Sheet>
   );

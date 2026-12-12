@@ -24,8 +24,6 @@
   .endpoint strong { max-width: none; font-size: .6rem; }
   .signal-line { top: 59px; }
   .chain-content { padding-inline: 14px; }
-  .route-flow { grid-template-columns: 1fr; }
-  .route-flow-arrow { height: 30px; transform: rotate(90deg); }
   .settings-workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
   .settings-sidebar { padding: 9px; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--border); }
   .settings-search { margin-bottom: 8px; }
@@ -86,12 +84,12 @@
   .parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .parameter-control { min-height: 142px; padding-inline: 8px; }
   .route-choices { grid-template-columns: 1fr 1fr; }
-  .route-preview { gap: 8px; font-size: .58rem; }
-  .route-preview.is-split > div { gap: 7px; font-size: .56rem; }
-  .parallel-routing > header { align-items: flex-start; flex-direction: column; gap: 9px; }
+  .route-summary { gap: 8px; font-size: .57rem; }
+  .route-summary.is-parallel > div { gap: 5px; font-size: .51rem; }
+  .parallel-routing > header { align-items: center; flex-direction: row; gap: 8px; }
   .split-position { grid-template-columns: minmax(0, 1fr) minmax(140px, 48%); }
-  .clear-lane-zone { align-items: stretch; flex-direction: column; gap: 9px; }
-  .clear-lane { width: 100%; min-height: 44px; }
+  .clear-lane-zone { align-items: center; flex-direction: row; gap: 8px; }
+  .clear-lane { width: auto; min-height: 30px; }
   .busy-indicator { top: 70px; right: 10px; }
   .tuner-sheet { padding-inline: 16px; }
   .tuner-workspace { grid-template-rows: minmax(110px, .75fr) minmax(150px, 1fr) auto; }

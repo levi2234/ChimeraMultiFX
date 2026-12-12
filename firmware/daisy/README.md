@@ -108,6 +108,11 @@ lane can select a hardware input or an earlier FX lane as its source and can
 send its result to output 1, output 2, both, or nowhere. A lane set to `none`
 for output can still feed a later lane.
 
+Each lane has an input level, applied before its first effect, and an output
+level, applied after its effects and before routing. Both default to unity gain.
+The input level is smoothed to avoid clicks and can change how level-sensitive
+effects respond; the output level adjusts the finished lane mix.
+
 Selecting the same source on several lanes creates parallel branches; routing
 those branches to the same output sums them, with each lane's level controlling
 its contribution. `both` duplicates a mono lane signal to outputs 1 and 2.
