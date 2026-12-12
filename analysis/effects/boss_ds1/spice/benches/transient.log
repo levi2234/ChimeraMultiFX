@@ -1,0 +1,212 @@
+LTspice 26.0.2 for Windows
+Circuit: C:\Users\Levi\Desktop\Projects\ChimeraMultiFX\analysis\effects\boss_ds1\spice\benches\transient.cir
+Start Time: Sat Dec 12 20:39:45 2026
+
+.step dist=0.05 inlevel=0.003
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step dist=0.5 inlevel=0.003
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step dist=0.95 inlevel=0.003
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step dist=0.05 inlevel=0.025
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step dist=0.5 inlevel=0.025
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step dist=0.95 inlevel=0.025
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step dist=0.05 inlevel=0.05
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step dist=0.5 inlevel=0.05
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step dist=0.95 inlevel=0.05
+.OP point found by inspection.
+.OP point found by inspection.
+Total elapsed time: 1.221 seconds.
+
+Files loaded:
+C:\Users\Levi\Desktop\Projects\ChimeraMultiFX\analysis\effects\boss_ds1\spice\benches\transient.cir
+
+Fourier components of V(clip)
+step 1
+N-Period=1
+DC component:-1.54539e-06
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 2.181e-01	 1.000e+00	  -82.70°	    0.00°
+    2   	 8.800e+02	 2.400e-04	 1.101e-03	 -126.60°	  -43.90°
+    3   	 1.320e+03	 5.184e-04	 2.377e-03	   -7.01°	   75.69°
+    4   	 1.760e+03	 3.332e-05	 1.528e-04	  126.81°	  209.51°
+    5   	 2.200e+03	 1.477e-05	 6.775e-05	  134.18°	  216.88°
+    6   	 2.640e+03	 3.993e-06	 1.831e-05	 -166.92°	  -84.22°
+    7   	 3.080e+03	 1.254e-06	 5.749e-06	  -28.48°	   54.21°
+    8   	 3.520e+03	 1.049e-06	 4.808e-06	  -96.97°	  -14.27°
+    9   	 3.960e+03	 8.849e-08	 4.058e-07	  161.85°	  244.55°
+Partial Harmonic Distortion: 0.262502%
+Total Harmonic Distortion:   0.262492%
+
+step 2
+N-Period=1
+DC component:-0.000292889
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 7.174e-01	 1.000e+00	  -62.17°	    0.00°
+    2   	 8.800e+02	 5.920e-04	 8.252e-04	 -121.88°	  -59.71°
+    3   	 1.320e+03	 1.533e-01	 2.137e-01	   -4.14°	   58.02°
+    4   	 1.760e+03	 3.253e-04	 4.534e-04	  -63.80°	   -1.63°
+    5   	 2.200e+03	 5.031e-02	 7.013e-02	   56.71°	  118.88°
+    6   	 2.640e+03	 1.557e-04	 2.171e-04	   -0.85°	   61.32°
+    7   	 3.080e+03	 1.395e-02	 1.945e-02	  125.33°	  187.49°
+    8   	 3.520e+03	 4.312e-05	 6.011e-05	   80.00°	  142.17°
+    9   	 3.960e+03	 2.574e-03	 3.588e-03	  -97.10°	  -34.94°
+Partial Harmonic Distortion: 22.576700%
+Total Harmonic Distortion:   22.593938%
+
+step 3
+N-Period=1
+DC component:-0.000329641
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 7.873e-01	 1.000e+00	  -61.12°	    0.00°
+    2   	 8.800e+02	 6.802e-04	 8.639e-04	 -121.12°	  -59.99°
+    3   	 1.320e+03	 2.056e-01	 2.611e-01	   -1.98°	   59.14°
+    4   	 1.760e+03	 4.966e-04	 6.308e-04	  -62.05°	   -0.93°
+    5   	 2.200e+03	 9.629e-02	 1.223e-01	   58.20°	  119.33°
+    6   	 2.640e+03	 3.784e-04	 4.806e-04	   -1.31°	   59.81°
+    7   	 3.080e+03	 5.094e-02	 6.469e-02	  119.69°	  180.81°
+    8   	 3.520e+03	 2.707e-04	 3.438e-04	   60.95°	  122.08°
+    9   	 3.960e+03	 2.727e-02	 3.463e-02	 -176.92°	 -115.80°
+Partial Harmonic Distortion: 29.752631%
+Total Harmonic Distortion:   29.825895%
+
+step 4
+N-Period=1
+DC component:-0.00885427
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 7.043e-01	 1.000e+00	  -82.88°	    0.00°
+    2   	 8.800e+02	 2.101e-02	 2.983e-02	 -148.85°	  -65.97°
+    3   	 1.320e+03	 1.560e-01	 2.215e-01	  -57.89°	   24.98°
+    4   	 1.760e+03	 1.352e-02	 1.920e-02	 -130.32°	  -47.44°
+    5   	 2.200e+03	 5.371e-02	 7.626e-02	  -29.70°	   53.18°
+    6   	 2.640e+03	 7.884e-03	 1.119e-02	 -102.52°	  -19.65°
+    7   	 3.080e+03	 1.902e-02	 2.700e-02	   11.36°	   94.24°
+    8   	 3.520e+03	 3.958e-03	 5.619e-03	  -61.51°	   21.36°
+    9   	 3.960e+03	 8.059e-03	 1.144e-02	   76.32°	  159.19°
+Partial Harmonic Distortion: 23.902853%
+Total Harmonic Distortion:   23.935232%
+
+step 5
+N-Period=1
+DC component:-0.0116415
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 8.895e-01	 1.000e+00	  -64.35°	    0.00°
+    2   	 8.800e+02	 2.517e-02	 2.830e-02	 -127.35°	  -63.00°
+    3   	 1.320e+03	 2.704e-01	 3.039e-01	  -11.67°	   52.68°
+    4   	 1.760e+03	 2.192e-02	 2.464e-02	  -75.77°	  -11.42°
+    5   	 2.200e+03	 1.498e-01	 1.684e-01	   40.78°	  105.13°
+    6   	 2.640e+03	 2.034e-02	 2.287e-02	  -23.36°	   40.99°
+    7   	 3.080e+03	 9.955e-02	 1.119e-01	   93.47°	  157.82°
+    8   	 3.520e+03	 1.909e-02	 2.146e-02	   29.44°	   93.80°
+    9   	 3.960e+03	 7.200e-02	 8.094e-02	  146.39°	  210.74°
+Partial Harmonic Distortion: 37.710878%
+Total Harmonic Distortion:   39.349118%
+
+step 6
+N-Period=1
+DC component:-0.0121285
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 9.338e-01	 1.000e+00	  -62.65°	    0.00°
+    2   	 8.800e+02	 2.621e-02	 2.807e-02	 -124.40°	  -61.75°
+    3   	 1.320e+03	 2.869e-01	 3.073e-01	   -6.98°	   55.66°
+    4   	 1.760e+03	 2.314e-02	 2.478e-02	  -69.42°	   -6.78°
+    5   	 2.200e+03	 1.614e-01	 1.728e-01	   48.52°	  111.17°
+    6   	 2.640e+03	 2.184e-02	 2.339e-02	  -13.92°	   48.73°
+    7   	 3.080e+03	 1.092e-01	 1.169e-01	  104.18°	  166.83°
+    8   	 3.520e+03	 2.090e-02	 2.238e-02	   41.83°	  104.48°
+    9   	 3.960e+03	 8.064e-02	 8.636e-02	  159.98°	  222.63°
+Partial Harmonic Distortion: 38.456667%
+Total Harmonic Distortion:   40.718314%
+
+step 7
+N-Period=1
+DC component:-0.0122169
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 7.338e-01	 1.000e+00	  -77.52°	    0.00°
+    2   	 8.800e+02	 2.982e-02	 4.064e-02	 -142.70°	  -65.17°
+    3   	 1.320e+03	 1.994e-01	 2.718e-01	  -39.10°	   38.43°
+    4   	 1.760e+03	 2.334e-02	 3.181e-02	 -111.57°	  -34.05°
+    5   	 2.200e+03	 9.172e-02	 1.250e-01	   -1.43°	   76.09°
+    6   	 2.640e+03	 1.756e-02	 2.394e-02	  -77.15°	    0.37°
+    7   	 3.080e+03	 4.804e-02	 6.546e-02	   38.66°	  116.18°
+    8   	 3.520e+03	 1.278e-02	 1.742e-02	  -38.48°	   39.05°
+    9   	 3.960e+03	 2.663e-02	 3.630e-02	   82.73°	  160.25°
+Partial Harmonic Distortion: 31.404110%
+Total Harmonic Distortion:   31.587694%
+
+step 8
+N-Period=1
+DC component:-0.0138229
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 9.083e-01	 1.000e+00	  -62.73°	    0.00°
+    2   	 8.800e+02	 3.061e-02	 3.370e-02	 -124.23°	  -61.50°
+    3   	 1.320e+03	 2.887e-01	 3.179e-01	   -6.45°	   56.28°
+    4   	 1.760e+03	 2.786e-02	 3.067e-02	  -68.81°	   -6.08°
+    5   	 2.200e+03	 1.634e-01	 1.799e-01	   49.42°	  112.16°
+    6   	 2.640e+03	 2.603e-02	 2.866e-02	  -13.20°	   49.53°
+    7   	 3.080e+03	 1.102e-01	 1.213e-01	  105.33°	  168.06°
+    8   	 3.520e+03	 2.474e-02	 2.724e-02	   42.66°	  105.39°
+    9   	 3.960e+03	 8.090e-02	 8.907e-02	  161.34°	  224.07°
+Partial Harmonic Distortion: 39.961844%
+Total Harmonic Distortion:   42.373857%
+
+step 9
+N-Period=1
+DC component:-0.0143367
+
+Harmonic	Frequency	 Fourier 	Normalized	 Phase  	Normalized
+ Number 	  [Hz]   	Component	 Component	[degree]	Phase [deg]
+    1   	 4.400e+02	 9.523e-01	 1.000e+00	  -61.55°	    0.00°
+    2   	 8.800e+02	 3.167e-02	 3.326e-02	 -122.28°	  -60.73°
+    3   	 1.320e+03	 3.040e-01	 3.193e-01	   -3.47°	   58.09°
+    4   	 1.760e+03	 2.900e-02	 3.045e-02	  -64.73°	   -3.18°
+    5   	 2.200e+03	 1.732e-01	 1.819e-01	   54.35°	  115.90°
+    6   	 2.640e+03	 2.731e-02	 2.868e-02	   -7.07°	   54.48°
+    7   	 3.080e+03	 1.177e-01	 1.236e-01	  112.18°	  173.73°
+    8   	 3.520e+03	 2.618e-02	 2.750e-02	   50.75°	  112.30°
+    9   	 3.960e+03	 8.730e-02	 9.167e-02	  170.08°	  231.64°
+Partial Harmonic Distortion: 40.288661%
+Total Harmonic Distortion:   43.161464%
+

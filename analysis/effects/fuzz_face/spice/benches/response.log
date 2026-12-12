@@ -1,0 +1,29 @@
+LTspice 26.0.2 for Windows
+Circuit: C:\Users\Levi\Desktop\Projects\ChimeraMultiFX\analysis\effects\fuzz_face\spice\benches\response.cir
+Start Time: Sat Dec 12 20:19:44 2026
+
+.step fuzz=0
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+
+.step fuzz=0.5
+Direct Newton iteration succeeded in finding operating point.
+
+.step fuzz=1
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 0.048 seconds.
+
+Files loaded:
+C:\Users\Levi\Desktop\Projects\ChimeraMultiFX\analysis\effects\fuzz_face\spice\benches\response.cir
+C:\Users\Levi\Desktop\Projects\ChimeraMultiFX\analysis\effects\fuzz_face\spice\models\ac128.lib
+
+
+Measurement: gain_440
+  step	mag(V(out)/V(in)) 	at
+     1	(37.6598843324dB,0°)	440
+     2	(41.6666705384dB,0°)	440
+     3	(49.1883757889dB,0°)	440

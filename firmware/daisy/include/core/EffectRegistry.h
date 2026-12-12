@@ -9,6 +9,8 @@
 #include "effects/distortion/BossBD2.h"
 #include "effects/distortion/ProCoRat2.h"
 #include "effects/distortion/SolaSoundToneBenderMkII.h"
+#include "effects/distortion/DallasArbiterFuzzFace.h"
+#include "effects/distortion/BossDS1.h"
 #include "effects/distortion/BossMT2.h"
 #include "effects/modulation/Chorus.h"
 #include "effects/modulation/Tremolo.h"
@@ -24,6 +26,7 @@
 #include "effects/time/RoomReverb.h"
 #include "effects/time/CatalinbreadTopanga.h"
 #include "effects/time/EHXDeluxeMemoryMan.h"
+#include "effects/time/RaingerFXReverbX.h"
 #include "effects/dynamics/Compressor.h"
 #include "effects/dynamics/MXRDynaComp.h"
 #include "effects/dynamics/NoiseGate.h"
@@ -61,6 +64,8 @@ private:
             {"boss_bd2", EffectCategory::Distortion, &Instantiate<BossBD2>},
             {"proco_rat2", EffectCategory::Distortion, &Instantiate<ProCoRat2>},
             {"sola_sound_tone_bender_mk2", EffectCategory::Distortion, &Instantiate<SolaSoundToneBenderMkII>},
+            {"dallas_arbiter_fuzz_face", EffectCategory::Distortion, &Instantiate<DallasArbiterFuzzFace>},
+            {"boss_ds1", EffectCategory::Distortion, &Instantiate<BossDS1>},
             {"boss_mt2", EffectCategory::Distortion, &Instantiate<BossMT2>},
             {"chorus", EffectCategory::Modulation, &Instantiate<Chorus>},
             {"tremolo", EffectCategory::Modulation, &Instantiate<Tremolo>},
@@ -76,6 +81,7 @@ private:
             {"room_reverb", EffectCategory::Time, &Instantiate<RoomReverb>},
             {"catalinbread_topanga", EffectCategory::Time, &Instantiate<CatalinbreadTopanga>},
             {"ehx_deluxe_memory_man", EffectCategory::Time, &Instantiate<EHXDeluxeMemoryMan>},
+            {"rainger_fx_reverb_x", EffectCategory::Time, &Instantiate<RaingerFXReverbX>},
             {"compressor", EffectCategory::Dynamics, &Instantiate<Compressor>},
             {"mxr_dyna_comp", EffectCategory::Dynamics, &Instantiate<MXRDynaComp>},
             {"noisegate", EffectCategory::Dynamics, &Instantiate<NoiseGate>},

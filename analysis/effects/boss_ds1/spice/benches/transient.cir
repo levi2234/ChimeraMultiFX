@@ -1,0 +1,34 @@
+* DS-1 reduced clipped path; input and Distortion-level sweeps.
+.model DS1D D(Is=2.52n Rs=0.568 N=1.906 Cjo=4p M=0.333 Vj=0.75 Tt=4n)
+.param TONE=0.5 DIST=0.5 LEVEL=1 INLEVEL=0.025
+Vguitar src 0 SINE(0 {INLEVEL} 440)
+Rsrc src input 1k
+C2 input hp3 0.47u
+R4 hp3 0 100k
+C3 hp3 hp33 47n
+R5 hp33 0 100k
+Bboost boost 0 V=if(V(hp33)>0,1.22*tanh(56*V(hp33)/1.22),0.94*tanh(56*V(hp33)/0.94))
+C5 boost op_couple 68n
+R10 op_couple 0 100k
+C8 op_couple op_in 0.47u
+R13 op_in 0 {4.7k+100k*DIST}
+Bamp op_drive 0 V=(1+100k*DIST/4.7k)*V(op_in)
+R14 op_drive clip 2.2k
+C10 clip 0 10n
+D4 clip 0 DS1D
+D5 0 clip DS1D
+R16 clip low 6.8k
+C12 low 0 100n
+C11 clip high_in 22n
+R17 high_in high 6.8k
+Rtone_top low tone_out {max(1m,20k*TONE)}
+Rtone_bottom tone_out high {max(1m,20k*(1-TONE))}
+Rlevel_top tone_out out {max(1m,100k*(1-sqrt(LEVEL)))}
+Rlevel_bottom out 0 {max(1m,100k*sqrt(LEVEL))}
+Rload out 0 1Meg
+.step param DIST list 0.05 0.5 0.95
+.step param INLEVEL list 0.003 0.025 0.05
+.tran 0 100m 60m 4u
+.four 440 V(clip)
+.backanno
+.end

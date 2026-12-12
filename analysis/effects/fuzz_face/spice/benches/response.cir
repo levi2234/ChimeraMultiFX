@@ -1,0 +1,25 @@
+Fuzz Face AC response at three Fuzz settings, maximum Volume.
+.include ../models/ac128.lib
+.param FUZZ=0.5 VOL=1
+VNEG nneg 0 -9
+Vguitar src 0 AC 1
+Rsrc src in 5k
+C1 in q1b 2.2u
+R1 nneg q1c 33k
+Q1 q1c q1b 0 GERPNP_LOWGAIN
+Q2 q2c q1c q2e GERPNP_HIGHGAIN
+R4 q1b q2e 100k
+R2 nneg divider 470
+R3 divider q2c 8.2k
+Rfuzz_top q2e fuzz_w {1m+999*(1-FUZZ)}
+Rfuzz_bot fuzz_w 0 {1m+999*FUZZ}
+C2 fuzz_w 0 20u
+C3 divider vol_top 10n
+Rvol_top vol_top out {max(1m,500k*(1-sqrt(VOL)))}
+Rvol_bot out 0 {max(1m,500k*sqrt(VOL))}
+Rload out 0 1Meg
+.step param FUZZ list 0 0.5 1
+.ac dec 60 5 20000
+.meas AC gain_440 FIND mag(V(out)/V(in)) AT=440
+.backanno
+.end

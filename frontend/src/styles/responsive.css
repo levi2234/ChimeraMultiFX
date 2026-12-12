@@ -21,7 +21,7 @@
   .grid-system { grid-template-rows: repeat(4, 118px); padding: 8px 10px max(14px, env(safe-area-inset-bottom)); }
   .lane-row { grid-template-columns: 70px minmax(0, 1fr) 70px; min-height: 118px; }
   .endpoint { height: 88px; margin: 15px 2px; border-radius: 10px; }
-  .endpoint strong { max-width: 62px; font-size: .65rem; }
+  .endpoint strong { max-width: none; font-size: .6rem; }
   .signal-line { top: 59px; }
   .chain-content { padding-inline: 14px; }
   .route-flow { grid-template-columns: 1fr; }
@@ -51,7 +51,7 @@
   .grid-system { grid-template-rows: repeat(4, 110px); padding: 4px 6px max(10px, env(safe-area-inset-bottom)); }
   .lane-row { grid-template-columns: 54px minmax(0, 1fr) 54px; min-height: 110px; }
   .endpoint { height: 82px; margin: 14px 1px; }
-  .endpoint strong { max-width: 48px; font-size: .6rem; }
+  .endpoint strong { max-width: none; font-size: .55rem; }
   .endpoint-accent { width: 22px; margin-top: 8px; }
   .signal-line { top: 55px; }
   .chain-content { padding-inline: 10px; }

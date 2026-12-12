@@ -31,8 +31,11 @@ const EFFECT_COLORS = {
   ehx_deluxe_memory_man: '#4f8f78',
   tuner: '#3d9b89',
   sola_sound_tone_bender_mk2: '#b27138',
+  dallas_arbiter_fuzz_face: '#b94f4a',
+  boss_ds1: '#dc4d3c',
   mxr_dyna_comp: '#d96f6f',
   boss_mt2: '#70869a',
+  rainger_fx_reverb_x: '#6d83a8',
 };
 
 const EFFECT_GLYPHS = {
@@ -68,8 +71,11 @@ const EFFECT_GLYPHS = {
   ehx_deluxe_memory_man: '∞',
   tuner: '♩',
   sola_sound_tone_bender_mk2: 'ϟ',
+  dallas_arbiter_fuzz_face: '☻',
+  boss_ds1: '⚡',
   mxr_dyna_comp: '↓',
   boss_mt2: '✹',
+  rainger_fx_reverb_x: '✧',
 };
 
 const EFFECT_LABELS = {
@@ -91,8 +97,11 @@ const EFFECT_LABELS = {
   plate_reverb: 'Plate Reverb',
   room_reverb: 'Room Reverb',
   sola_sound_tone_bender_mk2: 'Sola Sound Tone Bender MkII',
+  dallas_arbiter_fuzz_face: 'Dallas-Arbiter Fuzz Face',
+  boss_ds1: 'Boss DS-1 Distortion',
   mxr_dyna_comp: 'MXR Dyna Comp',
   boss_mt2: 'Boss MT-2 Metal Zone',
+  rainger_fx_reverb_x: 'Rainger FX Reverb-X',
 };
 
 const EFFECT_IDS_BY_LABEL = {
@@ -116,8 +125,8 @@ const EFFECT_SUBCATEGORIES = {
   distortion: [
     { id: 'boost', label: 'Boost', effects: ['boost'] },
     { id: 'overdrive', label: 'Overdrive', effects: ['TubeScreamer', 'KlonCentaur', 'FulltoneOCD', 'boss_bd2'] },
-    { id: 'fuzz', label: 'Fuzz', effects: ['BigMuffPi', 'sola_sound_tone_bender_mk2'] },
-    { id: 'distortion', label: 'Distortion', effects: ['proco_rat2', 'boss_mt2'] },
+    { id: 'fuzz', label: 'Fuzz', effects: ['BigMuffPi', 'sola_sound_tone_bender_mk2', 'dallas_arbiter_fuzz_face'] },
+    { id: 'distortion', label: 'Distortion', effects: ['proco_rat2', 'boss_ds1', 'boss_mt2'] },
   ],
   modulation: [
     { id: 'chorus', label: 'Chorus', effects: ['chorus'] },
@@ -130,7 +139,7 @@ const EFFECT_SUBCATEGORIES = {
   ],
   time: [
     { id: 'delay', label: 'Delay', effects: ['boss_dd3', 'carbon_copy', 'ehx_deluxe_memory_man'] },
-    { id: 'reverb', label: 'Reverb', effects: ['hall_reverb', 'plate_reverb', 'room_reverb', 'catalinbread_topanga'] },
+    { id: 'reverb', label: 'Reverb', effects: ['hall_reverb', 'plate_reverb', 'room_reverb', 'catalinbread_topanga', 'rainger_fx_reverb_x'] },
   ],
   dynamics: [
     { id: 'compression', label: 'Compression', effects: ['compressor', 'mxr_dyna_comp'] },
@@ -180,7 +189,10 @@ const LEGACY_TYPE_BY_EFFECT = {
   ehx_qtron: TYPE_BY_ID.filter,
   catalinbread_topanga: TYPE_BY_ID.time,
   ehx_deluxe_memory_man: TYPE_BY_ID.time,
+  rainger_fx_reverb_x: TYPE_BY_ID.time,
   sola_sound_tone_bender_mk2: TYPE_BY_ID.distortion,
+  dallas_arbiter_fuzz_face: TYPE_BY_ID.distortion,
+  boss_ds1: TYPE_BY_ID.distortion,
   boss_mt2: TYPE_BY_ID.distortion,
   mxr_dyna_comp: TYPE_BY_ID.dynamics,
 };

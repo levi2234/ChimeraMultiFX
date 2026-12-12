@@ -1,0 +1,34 @@
+* Reduced DS-1 post-1994 tone branches; the SPICE bench confirms endpoint RC corners.
+* Mid-control passive loading is omitted here; the DSP adds the published broad scoop.
+.model DS1D D(Is=2.52n Rs=0.568 N=1.906 Cjo=4p M=0.333 Vj=0.75 Tt=4n)
+.param TONE=0.5 DIST=0.5 LEVEL=1
+Vguitar src 0 AC 1
+Rsrc src input 1k
+C2 input hp3 0.47u
+R4 hp3 0 100k
+C3 hp3 hp33 47n
+R5 hp33 0 100k
+Bboost boost 0 V=if(V(hp33)>0,1.22*tanh(56*V(hp33)/1.22),0.94*tanh(56*V(hp33)/0.94))
+C5 boost op_couple 68n
+R10 op_couple 0 100k
+C8 op_couple op_in 0.47u
+R13 op_in 0 {4.7k+100k*DIST}
+Bamp op_drive 0 V=(1+100k*DIST/4.7k)*V(op_in)
+R14 op_drive clip 2.2k
+C10 clip 0 10n
+D4 clip 0 DS1D
+D5 0 clip DS1D
+R16 clip low 6.8k
+C12 low 0 100n
+C11 clip high 22n
+R17 high 0 6.8k
+Bblend blend 0 V=(1-TONE)*V(low)+TONE*V(high)
+Blevel out 0 V=LEVEL*V(blend)
+Rload out 0 1Meg
+.step param TONE list 0 0.5 1
+.ac dec 60 20 20000
+.meas AC gain_100 FIND mag(V(out)/V(src)) AT=100
+.meas AC gain_500 FIND mag(V(out)/V(src)) AT=500
+.meas AC gain_4000 FIND mag(V(out)/V(src)) AT=4000
+.backanno
+.end

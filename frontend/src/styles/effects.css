@@ -2,7 +2,7 @@
 .lane-row { position: relative; display: grid; grid-template-columns: 102px minmax(0, 1fr) 75px; min-height: 0; border-bottom: 1px solid var(--border); background: transparent; }
 .endpoint { position: relative; z-index: 3; display: grid; align-content: center; justify-items: center; min-width: 0; height: 92px; margin: 10px 0 0; border: 1px solid var(--border); border-radius: 17px; background: #f5f2ed73; box-shadow: 0 1px 2px #25252508; transition: border-color .15s ease, background .15s ease; }
 .endpoint:hover { border-color: #aaa79f; background: #f7f5f0; }
-.endpoint strong { max-width: 88px; margin: 0 auto; overflow: hidden; font-size: .91rem; font-weight: 720; text-overflow: ellipsis; white-space: nowrap; }
+.endpoint strong { width: 100%; max-width: none; margin: 0 auto; padding-inline: 2px; overflow: hidden; font-size: clamp(.58rem, .7vw, .74rem); font-weight: 720; letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .endpoint-accent { width: 26px; height: 5px; margin-top: 10px; border-radius: 4px; background: #ff7773; }
 .lane-row:nth-child(2) .endpoint-accent { background: #edcb45; }
 .lane-row:nth-child(3) .endpoint-accent { background: #6395aa; }

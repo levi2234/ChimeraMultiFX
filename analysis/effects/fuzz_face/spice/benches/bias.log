@@ -1,0 +1,22 @@
+LTspice 26.0.2 for Windows
+Circuit: C:\Users\Levi\Desktop\Projects\ChimeraMultiFX\analysis\effects\fuzz_face\spice\benches\bias.cir
+Start Time: Sat Dec 12 20:19:35 2026
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+Direct Newton iteration succeeded in finding operating point.
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 0.039 seconds.
+
+Files loaded:
+C:\Users\Levi\Desktop\Projects\ChimeraMultiFX\analysis\effects\fuzz_face\spice\benches\bias.cir
+C:\Users\Levi\Desktop\Projects\ChimeraMultiFX\analysis\effects\fuzz_face\spice\models\ac128.lib
+
+q1_base: V(q1b)=-0.211879625916 at 0
+q1_collector: V(q1c)=-0.758235692978 at 0
+q2_base: V(q1c)=-0.758235692978 at 0
+q2_emitter: V(q2e)=-0.52953594923 at 0
+q2_collector: V(q2c)=-4.4190196991 at 0

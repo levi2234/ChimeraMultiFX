@@ -5,6 +5,8 @@
 #include "../include/effects/distortion/BossBD2.h"
 #include "../include/effects/distortion/ProCoRat2.h"
 #include "../include/effects/distortion/SolaSoundToneBenderMkII.h"
+#include "../include/effects/distortion/DallasArbiterFuzzFace.h"
+#include "../include/effects/distortion/BossDS1.h"
 #include "../include/effects/distortion/BossMT2.h"
 #include "../include/effects/time/HallReverb.h"
 #include "../include/effects/time/PlateReverb.h"
@@ -13,6 +15,7 @@
 #include "../include/effects/time/CarbonCopy.h"
 #include "../include/effects/time/CatalinbreadTopanga.h"
 #include "../include/effects/time/EHXDeluxeMemoryMan.h"
+#include "../include/effects/time/RaingerFXReverbX.h"
 #include "../include/effects/modulation/SubNUp.h"
 #include "../include/effects/modulation/KillSwitch.h"
 #include "../include/effects/modulation/Univibe.h"
@@ -1494,6 +1497,333 @@ void CheckToneBenderMkII() {
 	delete registered;
 }
 
+float MeasureFuzzFaceRms(float frequency) {
+	DallasArbiterFuzzFace effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("fuzz", 0.5f);
+	effect.SetParam("volume", 1.0f);
+	double energy = 0.0;
+	constexpr int warmup = 48000;
+	constexpr int measured = 96000;
+	for (int sample = 0; sample < warmup + measured; ++sample) {
+		const float input = 0.01f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= warmup) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / measured));
+}
+
+void CheckDallasArbiterFuzzFace() {
+	DallasArbiterFuzzFace effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "dallas_arbiter_fuzz_face") == 0);
+	assert(effect.GetCategory() == EffectCategory::Distortion);
+	assert(strcmp(effect.GetParamList(), "fuzz,volume") == 0);
+	assert(effect.GetParamCount() == 2);
+	CheckMetadataAndBypass(effect);
+	assert(fabsf(effect.GetParam("fuzz") - 0.72f) < 0.0001f);
+	assert(fabsf(effect.GetParam("volume") - 0.70f) < 0.0001f);
+	effect.SetParam("fuzz", -1.0f);
+	effect.SetParam("volume", 2.0f);
+	assert(fabsf(effect.GetParam("fuzz")) < 0.0001f);
+	assert(fabsf(effect.GetParam("volume") - 1.0f) < 0.0001f);
+	effect.SetParam("fuzz", 0.5f);
+	effect.SetParam("volume", 1.0f);
+	effect.SetParam("fuzz", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("fuzz") - 0.5f) < 0.0001f);
+
+	DriveMetrics quiet = MeasureDrive<DallasArbiterFuzzFace>("fuzz", 0.5f, 0.003f);
+	DriveMetrics hot = MeasureDrive<DallasArbiterFuzzFace>("fuzz", 0.5f, 0.050f);
+	DriveMetrics fuzz_low = MeasureDrive<DallasArbiterFuzzFace>("fuzz", 0.10f, 0.025f);
+	DriveMetrics fuzz_high = MeasureDrive<DallasArbiterFuzzFace>("fuzz", 0.90f, 0.025f);
+	std::printf("Fuzz Face cleanup THD: quiet %.2f%% / hot %.2f%%; Fuzz sweep %.2f%% / %.2f%%; H2/H3 %.2f/%.2f\n",
+	            quiet.thd_and_noise * 100.0f, hot.thd_and_noise * 100.0f,
+	            fuzz_low.thd_and_noise * 100.0f, fuzz_high.thd_and_noise * 100.0f,
+	            fuzz_high.second_harmonic * 100.0f, fuzz_high.third_harmonic * 100.0f);
+	std::fflush(stdout);
+	assert(hot.thd_and_noise > quiet.thd_and_noise + 0.05f);
+	assert(fuzz_high.thd_and_noise > fuzz_low.thd_and_noise + 0.03f);
+	const float asymmetry_ratio = fuzz_high.second_harmonic / fuzz_high.third_harmonic;
+	assert(fuzz_high.second_harmonic > 0.05f);
+	assert(asymmetry_ratio > 0.15f && asymmetry_ratio < 0.80f);
+
+	const float high_frequency = MeasureFuzzFaceRms(1000.0f);
+	const float bass_corner = MeasureFuzzFaceRms(31.0f);
+	const float bass_ratio = bass_corner / high_frequency;
+	std::printf("Fuzz Face 31Hz/full-volume to 1kHz ratio: %.3f\n", bass_ratio);
+	assert(bass_ratio > 0.45f && bass_ratio < 0.85f);
+
+	effect.Init(SAMPLE_RATE);
+	for (int sample = 0; sample < 8192; ++sample) assert(effect.Process(0.0f) == 0.0f);
+	effect.SetParam("fuzz", 1.0f);
+	effect.SetParam("volume", 1.0f);
+	for (int sample = 0; sample < 30000; ++sample) {
+		const float input = (sample % 5 == 0) ? std::numeric_limits<float>::max()
+			: (sample % 5 == 1) ? -std::numeric_limits<float>::max()
+			: 0.4f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		assert(fabsf(output) <= 2.0f);
+	}
+	Effect* registered = EffectRegistry::Create("dallas_arbiter_fuzz_face", SAMPLE_RATE);
+	assert(registered != nullptr && registered->GetParamCount() == 2);
+	assert(registered->GetCategory() == EffectCategory::Distortion);
+	delete registered;
+}
+
+float MeasureBossDS1Rms(float frequency, float tone) {
+	BossDS1 effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("distortion", 0.0f);
+	effect.SetParam("tone", tone);
+	effect.SetParam("level", 1.0f);
+	double energy = 0.0;
+	constexpr int warmup = 48000;
+	constexpr int measured = 96000;
+	for (int sample = 0; sample < warmup + measured; ++sample) {
+		const float input = 0.0005f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= warmup) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / measured));
+}
+
+void CheckBossDS1() {
+	BossDS1 effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "boss_ds1") == 0);
+	assert(effect.GetCategory() == EffectCategory::Distortion);
+	assert(strcmp(effect.GetParamList(), "distortion,tone,level") == 0);
+	assert(effect.GetParamCount() == 3);
+	CheckMetadataAndBypass(effect);
+	assert(fabsf(effect.GetParam("distortion") - 0.55f) < 0.0001f);
+	assert(fabsf(effect.GetParam("tone") - 0.50f) < 0.0001f);
+	assert(fabsf(effect.GetParam("level") - 1.0f) < 0.0001f);
+	effect.SetParam("distortion", -2.0f);
+	effect.SetParam("tone", 2.0f);
+	effect.SetParam("level", 4.0f);
+	assert(fabsf(effect.GetParam("distortion")) < 0.0001f);
+	assert(fabsf(effect.GetParam("tone") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("level") - 2.0f) < 0.0001f);
+	effect.SetParam("distortion", 0.5f);
+	effect.SetParam("distortion", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("distortion") - 0.5f) < 0.0001f);
+
+	const DriveMetrics low_distortion = MeasureDrive<BossDS1>("distortion", 0.05f, 0.003f);
+	const DriveMetrics high_distortion = MeasureDrive<BossDS1>("distortion", 0.95f, 0.003f);
+	const float low_100 = MeasureBossDS1Rms(100.0f, 0.0f);
+	const float high_100 = MeasureBossDS1Rms(100.0f, 1.0f);
+	const float low_4k = MeasureBossDS1Rms(4000.0f, 0.0f);
+	const float high_4k = MeasureBossDS1Rms(4000.0f, 1.0f);
+	const float mid_500 = MeasureBossDS1Rms(500.0f, 0.5f);
+	const float low_500 = MeasureBossDS1Rms(500.0f, 0.0f);
+	const float high_500 = MeasureBossDS1Rms(500.0f, 1.0f);
+	std::printf("Boss DS-1 THD %.2f%% -> %.2f%%; Tone 100Hz %.2fx, 4kHz %.2fx; 500Hz scoop %.2fdB\n",
+	            low_distortion.thd_and_noise * 100.0f,
+	            high_distortion.thd_and_noise * 100.0f,
+	            low_100 / high_100,
+	            high_4k / low_4k,
+	            20.0f * log10f(mid_500 / sqrtf(low_500 * high_500)));
+	std::fflush(stdout);
+	assert(high_distortion.thd_and_noise > low_distortion.thd_and_noise + 0.10f);
+	assert(low_100 > high_100 * 2.5f);
+	assert(high_4k > low_4k * 2.5f);
+	assert(mid_500 < sqrtf(low_500 * high_500) * 0.80f);
+
+	effect.Init(SAMPLE_RATE);
+	for (int sample = 0; sample < 8192; ++sample) assert(effect.Process(0.0f) == 0.0f);
+	effect.SetParam("distortion", 1.0f);
+	effect.SetParam("tone", 0.5f);
+	effect.SetParam("level", 2.0f);
+	for (int sample = 0; sample < 30000; ++sample) {
+		const float input = (sample % 5 == 0) ? std::numeric_limits<float>::max()
+			: (sample % 5 == 1) ? -std::numeric_limits<float>::max()
+			: 0.4f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		assert(fabsf(output) <= 4.0f);
+	}
+	Effect* registered = EffectRegistry::Create("boss_ds1", SAMPLE_RATE);
+	assert(registered != nullptr && registered->GetParamCount() == 3);
+	assert(registered->GetCategory() == EffectCategory::Distortion);
+	delete registered;
+}
+
+float MeasureRaingerFXGateRms(float gate_mode) {
+	RaingerFXReverbX effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("size", 0.75f);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("distn", 0.0f);
+	effect.SetParam("gate", gate_mode);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
+	double energy = 0.0;
+	constexpr int total = 48000;
+	constexpr int measure_start = 18000;
+	for (int sample = 0; sample < total; ++sample) {
+		const float input = sample < 12000
+			? 0.15f * sinf(2.0f * PI * 440.0f * sample / SAMPLE_RATE) : 0.0f;
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= measure_start) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / (total - measure_start)));
+}
+
+int FirstRaingerFXWetSample(float dark) {
+	RaingerFXReverbX effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("size", 0.7f);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("dark", dark);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
+	for (int sample = 0; sample < 8000; ++sample) {
+		const float input = sample == 0 ? 0.5f : 0.0f;
+		const float output = effect.Process(input);
+		if (sample > 0 && fabsf(output) > 1.0e-8f) return sample;
+	}
+	return -1;
+}
+
+float MeasureRaingerFXLateTail(float size) {
+	RaingerFXReverbX effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("size", size);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("distn", 0.0f);
+	for (int sample = 0; sample < 12000; ++sample) effect.Process(0.0f);
+	double energy = 0.0;
+	constexpr int note_samples = 12000;
+	constexpr int total = note_samples + 6 * static_cast<int>(SAMPLE_RATE);
+	constexpr int measure_start = note_samples + 5 * static_cast<int>(SAMPLE_RATE);
+	for (int sample = 0; sample < total; ++sample) {
+		const float input = sample < note_samples
+			? 0.25f * sinf(2.0f * PI * 440.0f * sample / SAMPLE_RATE) : 0.0f;
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= measure_start) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / (total - measure_start)));
+}
+
+DriveMetrics MeasureRaingerFXDistortion(float distn) {
+	RaingerFXReverbX effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("size", 0.0f);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("input", 2.0f);
+	effect.SetParam("distn", distn);
+	constexpr int warmup_samples = 3 * static_cast<int>(SAMPLE_RATE);
+	constexpr int measured_samples = static_cast<int>(SAMPLE_RATE);
+	constexpr float frequency = 440.0f;
+	double energy = 0.0;
+	double cosine = 0.0, sine = 0.0, cosine2 = 0.0, sine2 = 0.0;
+	double cosine3 = 0.0, sine3 = 0.0;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		const float input = 0.35f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample < warmup_samples) continue;
+		const int measured = sample - warmup_samples;
+		energy += output * output;
+		cosine += output * cosf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine += output * sinf(2.0f * PI * frequency * measured / SAMPLE_RATE);
+		cosine2 += output * cosf(4.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine2 += output * sinf(4.0f * PI * frequency * measured / SAMPLE_RATE);
+		cosine3 += output * cosf(6.0f * PI * frequency * measured / SAMPLE_RATE);
+		sine3 += output * sinf(6.0f * PI * frequency * measured / SAMPLE_RATE);
+	}
+	const float rms = sqrtf(static_cast<float>(energy / measured_samples));
+	const float fundamental = sqrtf(2.0f)
+		* sqrtf(static_cast<float>(cosine * cosine + sine * sine)) / measured_samples;
+	const float residual = sqrtf(fmaxf(0.0f, rms * rms - fundamental * fundamental));
+	const float harmonic2 = sqrtf(2.0f)
+		* sqrtf(static_cast<float>(cosine2 * cosine2 + sine2 * sine2)) / measured_samples;
+	const float harmonic3 = sqrtf(2.0f)
+		* sqrtf(static_cast<float>(cosine3 * cosine3 + sine3 * sine3)) / measured_samples;
+	return {rms / (0.35f / sqrtf(2.0f)), residual / fundamental,
+		harmonic2 / fundamental, harmonic3 / fundamental};
+}
+
+void CheckRaingerFXReverbX() {
+	RaingerFXReverbX effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "rainger_fx_reverb_x") == 0);
+	assert(effect.GetCategory() == EffectCategory::Time);
+	assert(strcmp(effect.GetParamList(), "size,level,distn,input,output,dark,gate") == 0);
+	assert(effect.GetParamCount() == 7);
+	CheckMetadataAndBypass(effect);
+	assert(fabsf(effect.GetParam("size") - 0.55f) < 0.0001f);
+	assert(fabsf(effect.GetParam("distn") - 0.15f) < 0.0001f);
+	EffectParamInfo mode_info;
+	assert(effect.GetParamInfo(5, mode_info) && strcmp(mode_info.kind, "enum") == 0);
+	assert(strcmp(mode_info.options, "Bright,Dark") == 0);
+	assert(effect.GetParamInfo(6, mode_info) && strcmp(mode_info.options, "Pre,Post") == 0);
+	effect.SetParam("size", 2.0f);
+	effect.SetParam("level", -1.0f);
+	effect.SetParam("distn", 3.0f);
+	effect.SetParam("input", 5.0f);
+	effect.SetParam("output", 5.0f);
+	effect.SetParam("dark", 1.0f);
+	effect.SetParam("gate", 1.0f);
+	assert(fabsf(effect.GetParam("size") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("level")) < 0.0001f);
+	assert(fabsf(effect.GetParam("distn") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("input") - 2.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("output") - 2.0f) < 0.0001f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("level", 0.0f);
+	effect.SetParam("distn", 1.0f);
+	for (int sample = 0; sample < 6000; ++sample) effect.Process(0.0f);
+	for (int sample = 0; sample < 1000; ++sample) {
+		const float input = 0.27f * sinf(2.0f * PI * 220.0f * sample / SAMPLE_RATE);
+		assert(fabsf(effect.Process(input) - input) < 1.0e-6f);
+	}
+
+	const float pre_gate_tail = MeasureRaingerFXGateRms(0.0f);
+	const float post_gate_tail = MeasureRaingerFXGateRms(1.0f);
+	const int bright_onset = FirstRaingerFXWetSample(0.0f);
+	const int dark_onset = FirstRaingerFXWetSample(1.0f);
+	const float short_tail = MeasureRaingerFXLateTail(0.0f);
+	const float long_tail = MeasureRaingerFXLateTail(1.0f);
+	const DriveMetrics clean_wet = MeasureRaingerFXDistortion(0.0f);
+	const DriveMetrics driven_wet = MeasureRaingerFXDistortion(1.0f);
+	std::printf("Rainger FX Reverb-X gate tail %.5f -> %.5f; dark onset +%d samples; 5s tail %.10f -> %.10f; Distn THD %.2f%% -> %.2f%%\n",
+		pre_gate_tail, post_gate_tail, dark_onset - bright_onset,
+		short_tail, long_tail,
+		clean_wet.thd_and_noise * 100.0f, driven_wet.thd_and_noise * 100.0f);
+	std::fflush(stdout);
+	assert(pre_gate_tail > 0.001f);
+	assert(post_gate_tail < pre_gate_tail * 0.10f);
+	assert(bright_onset > 0 && dark_onset > bright_onset + 1000);
+	assert(long_tail > short_tail * 10.0f);
+	assert(long_tail > 0.00001f);
+	assert(driven_wet.thd_and_noise > clean_wet.thd_and_noise + 0.02f);
+
+	Effect* registered = EffectRegistry::Create("rainger_fx_reverb_x", SAMPLE_RATE);
+	assert(registered != nullptr && registered->GetParamCount() == 7);
+	assert(registered->GetCategory() == EffectCategory::Time);
+	delete registered;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("size", 1.0f);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("distn", 1.0f);
+	effect.SetParam("input", 2.0f);
+	effect.SetParam("output", 2.0f);
+	effect.SetParam("gate", 1.0f);
+	for (int sample = 0; sample < 30000; ++sample) {
+		const float input = (sample % 5 == 0) ? std::numeric_limits<float>::max()
+			: (sample % 5 == 1) ? -std::numeric_limits<float>::max()
+			: 0.4f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		assert(fabsf(output) <= 8.0f);
+	}
+}
+
 float MeasureDynaCompRms(float sensitivity, float amplitude) {
 	MXRDynaComp effect;
 	effect.Init(SAMPLE_RATE);
@@ -1917,6 +2247,9 @@ int main() {
 	CheckBossBD2Registry();
 	CheckProCoRat2();
 	CheckToneBenderMkII();
+	CheckDallasArbiterFuzzFace();
+	CheckBossDS1();
+	CheckRaingerFXReverbX();
 	CheckMXRDynaComp();
 	CheckBossMT2();
 	CheckTopanga();
