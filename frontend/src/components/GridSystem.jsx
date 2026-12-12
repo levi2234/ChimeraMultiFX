@@ -10,6 +10,14 @@ function cablePath(x1, y1, x2, y2) {
   return `M ${x1} ${y1} V ${laneGapY} H ${x2} V ${y2}`;
 }
 
+function centerInOverlay(element, overlayBounds) {
+  const rect = element.getBoundingClientRect();
+  return {
+    x: rect.left + rect.width / 2 - overlayBounds.left,
+    y: rect.top + rect.height / 2 - overlayBounds.top,
+  };
+}
+
 function connectionTargetAtPoint(x, y) {
   const element = document.elementFromPoint(x, y);
   const directTarget = element?.closest('[data-connection-target-lane]');
@@ -88,13 +96,13 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
           const source = root.querySelector(`[data-connection-source-lane="${effect.input_from_lane}"][data-connection-source-slot="${effect.input_from_slot}"]`);
           const target = root.querySelector(`[data-connection-target-lane="${lane.lane}"][data-connection-target-slot="${effect.slot}"]`);
           if (!source || !target) return;
-          const sourceRect = source.getBoundingClientRect();
-          const targetRect = target.getBoundingClientRect();
-          const x1 = sourceRect.right - bounds.left;
-          const y1 = sourceRect.top + sourceRect.height / 2 - bounds.top;
-          const x2 = targetRect.left - bounds.left;
-          const y2 = targetRect.top + targetRect.height / 2 - bounds.top;
-          paths.push({ id: `link-${effect.input_from_lane}-${effect.input_from_slot}-${lane.lane}-${effect.slot}`, d: cablePath(x1, y1, x2, y2), explicit: true });
+          const sourcePoint = centerInOverlay(source, bounds);
+          const targetPoint = centerInOverlay(target, bounds);
+          paths.push({
+            id: `link-${effect.input_from_lane}-${effect.input_from_slot}-${lane.lane}-${effect.slot}`,
+            d: cablePath(sourcePoint.x, sourcePoint.y, targetPoint.x, targetPoint.y),
+            explicit: true,
+          });
         });
         if (lane.lane % 2 !== 0 || lane.split_slot < 0) return;
         const branch = lanes[lane.lane + 1];
@@ -108,15 +116,13 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
           : branchRow?.querySelector('.endpoint-input');
         if (!source || !target) return;
 
-        const sourceRect = source.getBoundingClientRect();
+        const sourcePoint = centerInOverlay(source, bounds);
         const targetRect = target.getBoundingClientRect();
-        const x1 = sourceRect.right - bounds.left;
-        const y1 = sourceRect.top + sourceRect.height / 2 - bounds.top;
+        const targetPoint = centerInOverlay(target, bounds);
         const x2 = branch?.effects?.length
-          ? targetRect.left + targetRect.width / 2 - bounds.left
+          ? targetPoint.x
           : targetRect.right - bounds.left;
-        const y2 = targetRect.top + targetRect.height / 2 - bounds.top;
-        paths.push({ id: `split-${lane.lane}`, d: cablePath(x1, y1, x2, y2) });
+        paths.push({ id: `split-${lane.lane}`, d: cablePath(sourcePoint.x, sourcePoint.y, x2, targetPoint.y) });
       });
 
       setSplitWires({ width: Math.max(1, root.clientWidth), height: Math.max(1, root.scrollHeight), paths });
@@ -174,8 +180,7 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
       const port = root.querySelector(`[data-connection-source-lane="${lane}"][data-connection-source-slot="${slot}"]`);
       const bounds = overlayRef.current?.getBoundingClientRect();
       if (!port || !bounds) return null;
-      const rect = port.getBoundingClientRect();
-      return { x: rect.right - bounds.left, y: rect.top + rect.height / 2 - bounds.top };
+      return centerInOverlay(port, bounds);
     };
     const isForwardTarget = (source, target) => {
       const targetLane = Number(target?.dataset.connectionTargetLane);
@@ -265,9 +270,9 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
       if (outputPort) {
         const sourceLane = Number(outputPort.dataset.connectionSourceLane);
         const sourceSlot = Number(outputPort.dataset.connectionSourceSlot);
-        const portRect = outputPort.getBoundingClientRect();
         const overlayRect = overlayRef.current?.getBoundingClientRect();
         if (!overlayRect || !Number.isInteger(sourceSlot)) return;
+        const start = centerInOverlay(outputPort, overlayRect);
         dragRef.current = {
           type: 'connection',
           id: event.pointerId,
@@ -276,8 +281,8 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
           element: outputPort,
           x: event.clientX,
           y: event.clientY,
-          startX: portRect.right - overlayRect.left,
-          startY: portRect.top + portRect.height / 2 - overlayRect.top,
+          startX: start.x,
+          startY: start.y,
           dragging: false,
         };
         outputPort.setPointerCapture(event.pointerId);
