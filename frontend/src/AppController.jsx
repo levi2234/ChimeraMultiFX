@@ -907,23 +907,15 @@ export function AppController() {
           onInputLevel={(value) => mutate(() => commands.inputLevel(routedLane.lane, value), {
             laneIndexes: [routedLane.lane],
           })}
-          onEditPair={(pairLane) => setSheet({ type: 'output', lane: pairLane })}
           onClose={() => setSheet(null)}
         />
       )}
       {sheet?.type === 'output' && routedLane && (
         <OutputSheet
           lane={routedLane}
-          allLanes={lanes}
           info={info}
           onRoute={(output) => mutate(() => commands.route(routedLane.lane, routedLane.input, output), {
             laneIndexes: [routedLane.lane],
-          })}
-          onSplit={(slot) => mutate(() => commands.split(routedLane.lane, slot), {
-            laneIndexes: [routedLane.lane, routedLane.lane + 1],
-          })}
-          onUnsplit={() => mutate(() => commands.unsplit(routedLane.lane), {
-            laneIndexes: [routedLane.lane, routedLane.lane + 1],
           })}
           onLevel={(value) => mutate(() => commands.level(routedLane.lane, value), {
             laneIndexes: [routedLane.lane],
