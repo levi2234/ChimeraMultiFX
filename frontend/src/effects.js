@@ -30,6 +30,9 @@ const EFFECT_COLORS = {
   catalinbread_topanga: '#d08a45',
   ehx_deluxe_memory_man: '#4f8f78',
   tuner: '#3d9b89',
+  sola_sound_tone_bender_mk2: '#b27138',
+  mxr_dyna_comp: '#d96f6f',
+  boss_mt2: '#70869a',
 };
 
 const EFFECT_GLYPHS = {
@@ -64,6 +67,9 @@ const EFFECT_GLYPHS = {
   catalinbread_topanga: '⌇',
   ehx_deluxe_memory_man: '∞',
   tuner: 'T',
+  sola_sound_tone_bender_mk2: 'TB',
+  mxr_dyna_comp: '↓',
+  boss_mt2: 'MZ',
 };
 
 const EFFECT_LABELS = {
@@ -84,6 +90,9 @@ const EFFECT_LABELS = {
   hall_reverb: 'Hall Reverb',
   plate_reverb: 'Plate Reverb',
   room_reverb: 'Room Reverb',
+  sola_sound_tone_bender_mk2: 'Sola Sound Tone Bender MkII',
+  mxr_dyna_comp: 'MXR Dyna Comp',
+  boss_mt2: 'Boss MT-2 Metal Zone',
 };
 
 const EFFECT_IDS_BY_LABEL = {
@@ -94,14 +103,49 @@ const EFFECT_IDS_BY_LABEL = {
 };
 
 const EFFECT_TYPES = [
-  { id: 'distortion', label: 'Distortion' },
-  { id: 'modulation', label: 'Modulation' },
-  { id: 'time', label: 'Time' },
-  { id: 'dynamics', label: 'Dynamics' },
-  { id: 'filter', label: 'Filter' },
+  { id: 'distortion', label: 'Drive', shortLabel: 'DRIVE' },
+  { id: 'modulation', label: 'Modulation', shortLabel: 'MOD' },
+  { id: 'time', label: 'Time', shortLabel: 'TIME' },
+  { id: 'dynamics', label: 'Dynamics', shortLabel: 'DYN' },
+  { id: 'filter', label: 'Filter', shortLabel: 'FILT' },
 ];
 
 const TYPE_BY_ID = Object.fromEntries(EFFECT_TYPES.map((type) => [type.id, type]));
+
+const EFFECT_SUBCATEGORIES = {
+  distortion: [
+    { id: 'boost', label: 'Boost', effects: ['boost'] },
+    { id: 'overdrive', label: 'Overdrive', effects: ['TubeScreamer', 'KlonCentaur', 'FulltoneOCD', 'boss_bd2'] },
+    { id: 'fuzz', label: 'Fuzz', effects: ['BigMuffPi', 'sola_sound_tone_bender_mk2'] },
+    { id: 'distortion', label: 'Distortion', effects: ['proco_rat2', 'boss_mt2'] },
+  ],
+  modulation: [
+    { id: 'chorus', label: 'Chorus', effects: ['chorus'] },
+    { id: 'flanger', label: 'Flanger', effects: ['boss_bf2'] },
+    { id: 'phaser', label: 'Phaser', effects: ['mxr_phase90'] },
+    { id: 'vibe', label: 'Vibe', effects: ['univibe'] },
+    { id: 'tremolo', label: 'Tremolo', effects: ['tremolo', 'killswitch'] },
+    { id: 'pitch', label: 'Pitch', effects: ['sub_n_up'] },
+  ],
+  time: [
+    { id: 'delay', label: 'Delay', effects: ['boss_dd3', 'carbon_copy', 'ehx_deluxe_memory_man'] },
+    { id: 'reverb', label: 'Reverb', effects: ['hall_reverb', 'plate_reverb', 'room_reverb', 'catalinbread_topanga'] },
+  ],
+  dynamics: [
+    { id: 'compression', label: 'Compression', effects: ['compressor', 'mxr_dyna_comp'] },
+    { id: 'utility', label: 'Utility', effects: ['noisegate', 'tuner'] },
+  ],
+  filter: [
+    { id: 'wah', label: 'Wah', effects: ['autowah', 'ehx_qtron'] },
+    { id: 'eq_filter', label: 'EQ & Filters', effects: ['lowpass', 'highpass', 'bandpass', 'notch', 'eq'] },
+  ],
+};
+
+const SUBCATEGORY_BY_EFFECT = Object.fromEntries(
+  Object.values(EFFECT_SUBCATEGORIES).flatMap((subcategories) =>
+    subcategories.flatMap((subcategory) => subcategory.effects.map((effect) => [effect, subcategory])),
+  ),
+);
 
 const LEGACY_TYPE_BY_EFFECT = {
   boost: TYPE_BY_ID.distortion,
@@ -135,6 +179,9 @@ const LEGACY_TYPE_BY_EFFECT = {
   ehx_qtron: TYPE_BY_ID.filter,
   catalinbread_topanga: TYPE_BY_ID.time,
   ehx_deluxe_memory_man: TYPE_BY_ID.time,
+  sola_sound_tone_bender_mk2: TYPE_BY_ID.distortion,
+  boss_mt2: TYPE_BY_ID.distortion,
+  mxr_dyna_comp: TYPE_BY_ID.dynamics,
 };
 
 export function effectColor(name) {
@@ -158,13 +205,37 @@ export function effectType(name) {
 }
 
 export function groupEffectsByType(effects) {
-  const groups = new Map(EFFECT_TYPES.map((type) => [type.id, { ...type, effects: [] }]));
+  const groups = new Map(EFFECT_TYPES.map((type) => [
+    type.id,
+    {
+      ...type,
+      effects: [],
+      subgroups: new Map((EFFECT_SUBCATEGORIES[type.id] || []).map((subcategory) => [
+        subcategory.id,
+        { id: subcategory.id, label: subcategory.label, effects: [] },
+      ])),
+    },
+  ]));
   effects.forEach((effect) => {
     const name = typeof effect === 'string' ? effect : effect.name;
     const category = typeof effect === 'string' ? null : effect.category;
     const type = TYPE_BY_ID[category] || effectType(name);
-    if (!groups.has(type.id)) groups.set(type.id, { ...type, effects: [] });
-    groups.get(type.id).effects.push(name);
+    if (!groups.has(type.id)) {
+      groups.set(type.id, { ...type, shortLabel: 'OTHER', effects: [], subgroups: new Map() });
+    }
+    const group = groups.get(type.id);
+    group.effects.push(name);
+    const subcategory = SUBCATEGORY_BY_EFFECT[name];
+    const subgroupId = subcategory?.id || `${type.id}-other`;
+    if (!group.subgroups.has(subgroupId)) {
+      group.subgroups.set(subgroupId, { id: subgroupId, label: subcategory?.label || 'Other', effects: [] });
+    }
+    group.subgroups.get(subgroupId).effects.push(name);
   });
-  return [...groups.values()].filter((group) => group.effects.length);
+  return [...groups.values()]
+    .filter((group) => group.effects.length)
+    .map(({ subgroups, ...group }) => ({
+      ...group,
+      subgroups: [...subgroups.values()].filter((subgroup) => subgroup.effects.length),
+    }));
 }

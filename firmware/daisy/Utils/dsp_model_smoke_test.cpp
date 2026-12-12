@@ -4,6 +4,8 @@
 #include "../include/effects/distortion/FulltoneOCD.h"
 #include "../include/effects/distortion/BossBD2.h"
 #include "../include/effects/distortion/ProCoRat2.h"
+#include "../include/effects/distortion/SolaSoundToneBenderMkII.h"
+#include "../include/effects/distortion/BossMT2.h"
 #include "../include/effects/time/HallReverb.h"
 #include "../include/effects/time/PlateReverb.h"
 #include "../include/effects/time/RoomReverb.h"
@@ -15,6 +17,7 @@
 #include "../include/effects/modulation/KillSwitch.h"
 #include "../include/effects/modulation/Univibe.h"
 #include "../include/effects/dynamics/Tuner.h"
+#include "../include/effects/dynamics/MXRDynaComp.h"
 #include "../include/effects/filter/QTron.h"
 #include "../include/core/TempoClock.h"
 #include "../include/core/EffectRegistry.h"
@@ -266,6 +269,42 @@ DriveMetrics MeasureDrive(const char* gain_name, float gain_value, float input_a
 	float harmonic3 = sqrtf(2.0f) * sqrtf(static_cast<float>(cosine3 * cosine3 + sine3 * sine3)) / measured_samples;
 	return {rms / (input_amplitude / sqrtf(2.0f)), residual / fundamental,
 		harmonic2 / fundamental, harmonic3 / fundamental};
+}
+
+template <typename EffectType>
+float MeasureSmallSignalNoiseRms(const char* parameter, float value, float amplitude) {
+	EffectType effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam(parameter, value);
+	unsigned int state = 0x7a31d92bu;
+	double energy = 0.0;
+	constexpr int warmup_samples = 4096;
+	constexpr int measured_samples = 48000;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		state = state * 1664525u + 1013904223u;
+		const float white = static_cast<float>((state >> 8) & 0xffffu) / 32767.5f - 1.0f;
+		const float output = effect.Process(amplitude * white);
+		assert(std::isfinite(output));
+		if (sample >= warmup_samples) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / measured_samples));
+}
+
+template <typename EffectType>
+float MeasureQuietToneRms(const char* parameter, float value, float amplitude) {
+	EffectType effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam(parameter, value);
+	double energy = 0.0;
+	constexpr int warmup_samples = 4096;
+	constexpr int measured_samples = 48000;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		const float input = amplitude * sinf(2.0f * PI * 440.0f * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= warmup_samples) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / measured_samples));
 }
 
 template <typename EffectType>
@@ -1406,6 +1445,214 @@ void CheckProCoRat2() {
 	delete registered;
 }
 
+void CheckToneBenderMkII() {
+	SolaSoundToneBenderMkII effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "sola_sound_tone_bender_mk2") == 0);
+	assert(effect.GetCategory() == EffectCategory::Distortion);
+	assert(strcmp(effect.GetParamList(), "attack,volume") == 0);
+	assert(effect.GetParamCount() == 2);
+	CheckMetadataAndBypass(effect);
+	assert(fabsf(effect.GetParam("attack") - 0.68f) < 0.0001f);
+	assert(fabsf(effect.GetParam("volume") - 0.78f) < 0.0001f);
+	effect.SetParam("attack", -1.0f);
+	effect.SetParam("volume", 5.0f);
+	assert(fabsf(effect.GetParam("attack")) < 0.0001f);
+	assert(fabsf(effect.GetParam("volume") - 2.0f) < 0.0001f);
+	effect.SetParam("attack", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("attack")) < 0.0001f);
+
+	DriveMetrics cleanup = MeasureDrive<SolaSoundToneBenderMkII>("attack", 0.30f, 0.003f);
+	DriveMetrics hard = MeasureDrive<SolaSoundToneBenderMkII>("attack", 0.30f, 0.050f);
+	DriveMetrics attack_low = MeasureDrive<SolaSoundToneBenderMkII>("attack", 0.05f, 0.025f);
+	DriveMetrics attack_high = MeasureDrive<SolaSoundToneBenderMkII>("attack", 0.95f, 0.025f);
+	std::printf("Tone Bender MkII cleanup THD: guitar-low %.2f%% / guitar-high %.2f%%; attack THD %.2f%% / %.2f%%\n",
+	            cleanup.thd_and_noise * 100.0f, hard.thd_and_noise * 100.0f,
+	            attack_low.thd_and_noise * 100.0f, attack_high.thd_and_noise * 100.0f);
+	const float tone_bender_noise = MeasureSmallSignalNoiseRms<SolaSoundToneBenderMkII>("attack", 0.68f, 0.0005f);
+	const float tone_bender_tone = MeasureQuietToneRms<SolaSoundToneBenderMkII>("attack", 0.68f, 0.020f);
+	std::printf("Tone Bender MkII noise-to-note: white-noise RMS %.6f, quiet-note RMS %.6f (%.1f dB)\n",
+	            tone_bender_noise, tone_bender_tone, 20.0f * log10f(tone_bender_noise / tone_bender_tone));
+	std::fflush(stdout);
+	assert(tone_bender_noise < tone_bender_tone * 0.03f);
+	assert(hard.thd_and_noise > cleanup.thd_and_noise + 0.015f);
+	assert(attack_high.thd_and_noise > attack_low.thd_and_noise + 0.05f);
+	assert(hard.second_harmonic > cleanup.second_harmonic * 1.2f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("attack", 1.0f);
+	effect.SetParam("volume", 2.0f);
+	for (int sample = 0; sample < 30000; ++sample) {
+		const float input = (sample % 5 == 0) ? std::numeric_limits<float>::max()
+			: (sample % 5 == 1) ? -std::numeric_limits<float>::max()
+			: 0.4f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE);
+		assert(std::isfinite(effect.Process(input)));
+	}
+	Effect* registered = EffectRegistry::Create("sola_sound_tone_bender_mk2", SAMPLE_RATE);
+	assert(registered != nullptr && registered->GetParamCount() == 2);
+	assert(registered->GetCategory() == EffectCategory::Distortion);
+	delete registered;
+}
+
+float MeasureDynaCompRms(float sensitivity, float amplitude) {
+	MXRDynaComp effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("sensitivity", sensitivity);
+	double energy = 0.0;
+	constexpr int warmup = 24000;
+	constexpr int measured = 48000;
+	for (int sample = 0; sample < warmup + measured; ++sample) {
+		const float input = amplitude * sinf(2.0f * PI * 220.0f * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= warmup) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / measured));
+}
+
+void CheckMXRDynaComp() {
+	MXRDynaComp effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "mxr_dyna_comp") == 0);
+	assert(effect.GetCategory() == EffectCategory::Dynamics);
+	assert(strcmp(effect.GetParamList(), "sensitivity,output") == 0);
+	assert(effect.GetParamCount() == 2);
+	CheckMetadataAndBypass(effect);
+	effect.SetParam("sensitivity", 2.0f);
+	effect.SetParam("output", -1.0f);
+	assert(fabsf(effect.GetParam("sensitivity") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("output")) < 0.0001f);
+	effect.SetParam("sensitivity", 0.55f);
+	effect.SetParam("output", 0.82f);
+
+	const float low_sens_quiet = MeasureDynaCompRms(0.0f, 0.10f);
+	const float low_sens_loud = MeasureDynaCompRms(0.0f, 0.40f);
+	const float high_sens_quiet = MeasureDynaCompRms(1.0f, 0.10f);
+	const float high_sens_loud = MeasureDynaCompRms(1.0f, 0.40f);
+	const float low_ratio = low_sens_loud / low_sens_quiet;
+	const float high_ratio = high_sens_loud / high_sens_quiet;
+	std::printf("MXR Dyna Comp dynamic range: Sensitivity min %.2f:1, max %.2f:1\n", low_ratio, high_ratio);
+	assert(low_ratio > 3.2f && low_ratio < 4.8f);
+	assert(high_ratio < low_ratio * 0.70f);
+	assert(high_sens_quiet > low_sens_quiet * 1.05f);
+
+	MXRDynaComp recovery;
+	recovery.Init(SAMPLE_RATE);
+	recovery.SetParam("sensitivity", 1.0f);
+	double early_energy = 0.0;
+	double recovered_energy = 0.0;
+	constexpr int loud_samples = 14400;
+	constexpr int quiet_samples = 21600;
+	for (int sample = 0; sample < loud_samples + quiet_samples; ++sample) {
+		const float amplitude = sample < loud_samples ? 0.40f : 0.025f;
+		const float input = amplitude * sinf(2.0f * PI * 220.0f * sample / SAMPLE_RATE);
+		const float output = recovery.Process(input);
+		assert(std::isfinite(output));
+		const int quiet_offset = sample - loud_samples;
+		if (quiet_offset >= 0 && quiet_offset < 2400) early_energy += output * output;
+		if (quiet_offset >= 19200 && quiet_offset < 21600) recovered_energy += output * output;
+	}
+	const float early_quiet_rms = sqrtf(static_cast<float>(early_energy / 2400.0));
+	const float recovered_quiet_rms = sqrtf(static_cast<float>(recovered_energy / 2400.0));
+	std::printf("MXR Dyna Comp recovery: early %.5f, after 400 ms %.5f RMS\n", early_quiet_rms, recovered_quiet_rms);
+	assert(recovered_quiet_rms > early_quiet_rms * 1.4f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("sensitivity", 1.0f);
+	effect.SetParam("output", 2.0f);
+	for (int sample = 0; sample < 30000; ++sample) {
+		const float input = (sample % 7 == 0) ? std::numeric_limits<float>::max()
+			: 0.5f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE);
+		assert(std::isfinite(effect.Process(input)));
+	}
+	Effect* registered = EffectRegistry::Create("mxr_dyna_comp", SAMPLE_RATE);
+	assert(registered != nullptr && registered->GetParamCount() == 2);
+	assert(registered->GetCategory() == EffectCategory::Dynamics);
+	delete registered;
+}
+
+float MeasureBossMT2Rms(float frequency, float mid_frequency, float low, float high, float mid) {
+	BossMT2 effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("distortion", 0.0f);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("low", low);
+	effect.SetParam("high", high);
+	effect.SetParam("mid", mid);
+	effect.SetParam("mid_freq", mid_frequency);
+	double energy = 0.0;
+	constexpr int warmup = 24000;
+	constexpr int measured = 48000;
+	for (int sample = 0; sample < warmup + measured; ++sample) {
+		const float input = 0.008f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= warmup) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / measured));
+}
+
+void CheckBossMT2() {
+	BossMT2 effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "boss_mt2") == 0);
+	assert(effect.GetCategory() == EffectCategory::Distortion);
+	assert(strcmp(effect.GetParamList(), "distortion,level,low,high,mid,mid_freq,gate") == 0);
+	assert(effect.GetParamCount() == 7);
+	CheckMetadataAndBypass(effect);
+	effect.SetParam("distortion", 2.0f);
+	effect.SetParam("mid_freq", 10000.0f);
+	assert(fabsf(effect.GetParam("distortion") - 1.0f) < 0.0001f);
+	assert(fabsf(effect.GetParam("mid_freq") - 5000.0f) < 0.0001f);
+	effect.SetParam("mid_freq", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("mid_freq") - 5000.0f) < 0.0001f);
+	effect.SetParam("gate", 2.0f);
+	assert(fabsf(effect.GetParam("gate") - 1.0f) < 0.0001f);
+	effect.SetParam("gate", std::numeric_limits<float>::quiet_NaN());
+	assert(fabsf(effect.GetParam("gate") - 1.0f) < 0.0001f);
+
+	const float mid_700_boost = MeasureBossMT2Rms(700.0f, 700.0f, 0.5f, 0.5f, 1.0f);
+	const float mid_700_swept_away = MeasureBossMT2Rms(700.0f, 2500.0f, 0.5f, 0.5f, 1.0f);
+	const float low_boost = MeasureBossMT2Rms(120.0f, 700.0f, 0.98f, 0.5f, 0.5f);
+	const float low_cut = MeasureBossMT2Rms(120.0f, 700.0f, 0.02f, 0.5f, 0.5f);
+	const float high_boost = MeasureBossMT2Rms(6000.0f, 700.0f, 0.5f, 0.98f, 0.5f);
+	const float high_cut = MeasureBossMT2Rms(6000.0f, 700.0f, 0.5f, 0.02f, 0.5f);
+	const DriveMetrics low_distortion = MeasureDrive<BossMT2>("distortion", 0.0f, 0.020f);
+	const DriveMetrics high_distortion = MeasureDrive<BossMT2>("distortion", 1.0f, 0.020f);
+	std::printf("Boss MT-2 EQ ratios: mid sweep %.2f, low shelf %.2f, high shelf %.2f\n",
+	            mid_700_boost / mid_700_swept_away, low_boost / low_cut, high_boost / high_cut);
+	std::printf("Boss MT-2 distortion THD: low %.2f%% high %.2f%%\n",
+	            low_distortion.thd_and_noise * 100.0f, high_distortion.thd_and_noise * 100.0f);
+	const float mt2_noise = MeasureSmallSignalNoiseRms<BossMT2>("distortion", 0.58f, 0.0005f);
+	const float mt2_ungated_noise = MeasureSmallSignalNoiseRms<BossMT2>("gate", 0.0f, 0.0005f);
+	const float mt2_tone = MeasureQuietToneRms<BossMT2>("distortion", 0.58f, 0.020f);
+	std::printf("Boss MT-2 noise gate: enabled white-noise RMS %.6f, disabled %.6f, quiet-note RMS %.6f\n",
+	            mt2_noise, mt2_ungated_noise, mt2_tone);
+	assert(mt2_noise < mt2_tone * 0.03f);
+	assert(mt2_ungated_noise > mt2_tone * 0.10f);
+	assert(mid_700_boost > mid_700_swept_away * 2.0f);
+	assert(low_boost > low_cut * 2.0f);
+	assert(high_boost > high_cut * 2.0f);
+	assert(high_distortion.thd_and_noise > low_distortion.thd_and_noise + 0.15f);
+
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("distortion", 1.0f);
+	effect.SetParam("level", 1.0f);
+	effect.SetParam("low", 0.0f);
+	effect.SetParam("high", 1.0f);
+	effect.SetParam("mid", 1.0f);
+	effect.SetParam("mid_freq", 5000.0f);
+	for (int sample = 0; sample < 30000; ++sample) {
+		const float input = (sample % 7 == 0) ? std::numeric_limits<float>::max()
+			: 0.6f * sinf(2.0f * PI * 110.0f * sample / SAMPLE_RATE);
+		assert(std::isfinite(effect.Process(input)));
+	}
+	Effect* registered = EffectRegistry::Create("boss_mt2", SAMPLE_RATE);
+	assert(registered != nullptr && registered->GetParamCount() == 7);
+	assert(registered->GetCategory() == EffectCategory::Distortion);
+	delete registered;
+}
+
 float MeasureUnivibeChorusSweepRange() {
 	Univibe effect;
 	effect.Init(SAMPLE_RATE);
@@ -1527,6 +1774,9 @@ int main() {
 	CheckBossBD2Character();
 	CheckBossBD2Registry();
 	CheckProCoRat2();
+	CheckToneBenderMkII();
+	CheckMXRDynaComp();
+	CheckBossMT2();
 	CheckTopanga();
 	CheckQTron();
 	float hall_tail = CheckReverb<HallReverb>("Hall Reverb");
