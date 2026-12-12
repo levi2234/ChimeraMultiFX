@@ -35,6 +35,9 @@ export class CommandManager {
     this.onConnection = onConnection;
     this.socket = null;
     this.pending = null;
+    this.connectionPromise = null;
+    this.reconnectTimer = null;
+    this.reconnectDelayMs = 500;
     this.queue = Promise.resolve();
     this.active = false;
     this.eventListeners = new Set();
@@ -42,21 +45,34 @@ export class CommandManager {
 
   connect() {
     if (this.socket && this.socket.readyState === 1) return Promise.resolve(true);
+    if (this.socket && this.socket.readyState === 0 && this.connectionPromise) return this.connectionPromise;
     if (!('WebSocket' in window)) return Promise.resolve(false);
-    return new Promise((resolve) => {
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:81/ws`);
+    this.socket = socket;
+    let connectionPromise;
+    connectionPromise = new Promise((resolve) => {
       let settled = false;
-      const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-      const socket = new WebSocket(`${scheme}://${location.hostname}:81/ws`);
-      this.socket = socket;
       const finish = (value) => {
         if (settled) return;
         settled = true;
+        clearTimeout(timer);
+        if (this.connectionPromise === connectionPromise) this.connectionPromise = null;
         resolve(value);
       };
-      const timer = setTimeout(() => finish(false), 1500);
+      const timer = setTimeout(() => {
+        finish(false);
+        socket.close();
+      }, 1500);
 
       socket.onopen = () => {
-        clearTimeout(timer);
+        if (this.socket !== socket) {
+          socket.close();
+          finish(false);
+          return;
+        }
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        this.reconnectDelayMs = 500;
         this.onConnection('websocket');
         finish(true);
       };
@@ -133,16 +149,36 @@ export class CommandManager {
         clearTimeout(pending.timer);
         pending.resolve(message);
       };
-      socket.onerror = () => finish(false);
+      socket.onerror = () => {
+        finish(false);
+        socket.close();
+      };
       socket.onclose = () => {
-        this.onConnection('http');
-        if (this.pending) {
+        finish(false);
+        if (this.socket === socket) {
+          this.socket = null;
+          this.onConnection('http');
+          this.scheduleReconnect();
+        }
+        if (this.pending?.socket === socket) {
           clearTimeout(this.pending.timer);
           this.pending.reject(new Error('WebSocket disconnected'));
           this.pending = null;
         }
       };
     });
+    this.connectionPromise = connectionPromise;
+    return connectionPromise;
+  }
+
+  scheduleReconnect() {
+    if (this.reconnectTimer || !('WebSocket' in window)) return;
+    const delay = this.reconnectDelayMs;
+    this.reconnectDelayMs = Math.min(delay * 2, 8000);
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect().catch(() => {});
+    }, delay);
   }
 
   subscribe(listener) {
@@ -174,15 +210,15 @@ export class CommandManager {
     let response;
     const requiresHttp = HTTP_COMMANDS.has(command) || command.startsWith('status ') || command.startsWith('effect ');
     if (!requiresHttp && this.socket && this.socket.readyState === 1) {
+      const socket = this.socket;
       response = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
-          this.pending = null;
-          this.socket?.close();
-          this.socket = null;
+          if (this.pending?.socket === socket) this.pending = null;
+          socket.close();
           reject(new Error(`Daisy timeout: ${command}`));
         }, REQUEST_TIMEOUT_MS);
-        this.pending = { resolve, reject, timer };
-        this.socket.send(command);
+        this.pending = { resolve, reject, timer, socket };
+        socket.send(command);
       });
     } else {
       response = await this.requestHttp(command, requiresHttp ? HTTP_READ_ATTEMPTS : 1);

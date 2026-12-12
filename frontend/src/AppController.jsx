@@ -167,6 +167,7 @@ export function AppController() {
   const [presetCatalog, setPresetCatalog] = useState([]);
   const [presetStorage, setPresetStorage] = useState({ available: false, writable: false, error: '' });
   const lanesRef = useRef(lanes);
+  const previousConnection = useRef(connection);
   const commandRef = useRef(null);
   if (!commandRef.current) commandRef.current = new CommandManager(setConnection);
   const commands = commandRef.current;
@@ -356,6 +357,12 @@ export function AppController() {
     const timer = window.setInterval(refreshCpuUsage, 2000);
     return () => window.clearInterval(timer);
   }, [refreshCpuUsage]);
+
+  useEffect(() => {
+    const reconnected = previousConnection.current === 'http' && connection === 'websocket';
+    previousConnection.current = connection;
+    if (reconnected) refreshLanes().catch(() => {});
+  }, [connection, refreshLanes]);
 
   useEffect(() => {
     if (sheet?.type !== 'looper' || !info?.commands?.includes('looper status')) return undefined;

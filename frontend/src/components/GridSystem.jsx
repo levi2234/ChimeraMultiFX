@@ -10,6 +10,75 @@ function cablePath(x1, y1, x2, y2) {
   return `M ${x1} ${y1} V ${laneGapY} H ${x2} V ${y2}`;
 }
 
+function laneBoundaryY(laneIndex, root, overlayBounds) {
+  const lane = root.querySelector(`.lane-row[data-lane-index="${laneIndex}"]`);
+  const nextLane = root.querySelector(`.lane-row[data-lane-index="${laneIndex + 1}"]`);
+  if (!lane || !nextLane) return null;
+  const laneRect = lane.getBoundingClientRect();
+  const nextRect = nextLane.getBoundingClientRect();
+  return ((laneRect.bottom + nextRect.top) / 2) - overlayBounds.top;
+}
+
+function laneCrossingX(laneIndex, preferredX, root, overlayBounds) {
+  const lane = root.querySelector(`.lane-row[data-lane-index="${laneIndex}"]`);
+  const chain = lane?.querySelector('.chain-scroll');
+  if (!chain) return preferredX;
+
+  const chainRect = chain.getBoundingClientRect();
+  const left = Math.max(chainRect.left, overlayBounds.left) - overlayBounds.left + 5;
+  const right = Math.min(chainRect.right, overlayBounds.right) - overlayBounds.left - 5;
+  if (right <= left) return preferredX;
+
+  const obstacles = [...lane.querySelectorAll('.effect-node-wrap')]
+    .map((node) => node.getBoundingClientRect())
+    .filter((rect) => rect.right > overlayBounds.left && rect.left < overlayBounds.right)
+    .map((rect) => ({
+      left: Math.max(left, rect.left - overlayBounds.left - 5),
+      right: Math.min(right, rect.right - overlayBounds.left + 5),
+    }))
+    .sort((a, b) => a.left - b.left);
+
+  const gaps = [];
+  let cursor = left;
+  obstacles.forEach((obstacle) => {
+    if (obstacle.left - cursor >= 6) gaps.push({ left: cursor, right: obstacle.left });
+    cursor = Math.max(cursor, obstacle.right);
+  });
+  if (right - cursor >= 6) gaps.push({ left: cursor, right });
+  if (!gaps.length) return Math.max(left, Math.min(right, preferredX));
+
+  return gaps
+    .map((gap) => Math.max(gap.left + 2, Math.min(gap.right - 2, preferredX)))
+    .reduce((best, candidate) => Math.abs(candidate - preferredX) < Math.abs(best - preferredX)
+      ? candidate
+      : best);
+}
+
+function routedCablePath(source, target, sourceLane, targetLane, root, overlayBounds) {
+  if (!Number.isInteger(sourceLane) || !Number.isInteger(targetLane) || targetLane <= sourceLane) {
+    return cablePath(source.x, source.y, target.x, target.y);
+  }
+
+  let path = `M ${source.x} ${source.y}`;
+  let crossingX = source.x;
+  for (let laneIndex = sourceLane; laneIndex < targetLane; laneIndex += 1) {
+    const boundaryY = laneBoundaryY(laneIndex, root, overlayBounds);
+    if (boundaryY === null) return cablePath(source.x, source.y, target.x, target.y);
+    path += ` V ${boundaryY}`;
+    const nextLane = laneIndex + 1;
+    crossingX = nextLane === targetLane
+      ? target.x
+      : laneCrossingX(nextLane, crossingX, root, overlayBounds);
+    path += ` H ${crossingX}`;
+    if (nextLane < targetLane) {
+      const nextBoundaryY = laneBoundaryY(nextLane, root, overlayBounds);
+      if (nextBoundaryY === null) return cablePath(source.x, source.y, target.x, target.y);
+      path += ` V ${nextBoundaryY}`;
+    }
+  }
+  return `${path} V ${target.y}`;
+}
+
 function centerInOverlay(element, overlayBounds) {
   const rect = element.getBoundingClientRect();
   return {
@@ -100,7 +169,14 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
           const targetPoint = centerInOverlay(target, bounds);
           paths.push({
             id: `link-${effect.input_from_lane}-${effect.input_from_slot}-${lane.lane}-${effect.slot}`,
-            d: cablePath(sourcePoint.x, sourcePoint.y, targetPoint.x, targetPoint.y),
+            d: routedCablePath(
+              sourcePoint,
+              targetPoint,
+              effect.input_from_lane,
+              lane.lane,
+              root,
+              bounds,
+            ),
             explicit: true,
           });
         });
@@ -122,7 +198,17 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
         const x2 = branch?.effects?.length
           ? targetPoint.x
           : targetRect.right - bounds.left;
-        paths.push({ id: `split-${lane.lane}`, d: cablePath(sourcePoint.x, sourcePoint.y, x2, targetPoint.y) });
+        paths.push({
+          id: `split-${lane.lane}`,
+          d: routedCablePath(
+            sourcePoint,
+            { x: x2, y: targetPoint.y },
+            lane.lane,
+            lane.lane + 1,
+            root,
+            bounds,
+          ),
+        });
       });
 
       setSplitWires({ width: Math.max(1, root.clientWidth), height: Math.max(1, root.scrollHeight), paths });
@@ -225,8 +311,17 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
         markConnectionOver(target, true);
         const bounds = overlayRef.current?.getBoundingClientRect();
         if (bounds && Number.isFinite(drag.startX) && Number.isFinite(drag.startY)) {
+          const targetLane = Number(target.dataset.connectionTargetLane);
+          const targetPoint = centerInOverlay(target, bounds);
           setConnectionPreview({
-            d: cablePath(drag.startX, drag.startY, event.clientX - bounds.left, event.clientY - bounds.top),
+            d: routedCablePath(
+              { x: drag.startX, y: drag.startY },
+              targetPoint,
+              drag.source.lane,
+              targetLane,
+              root,
+              bounds,
+            ),
             valid: true,
           });
         }
@@ -335,13 +430,26 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
         const overlayRect = overlayRef.current?.getBoundingClientRect();
         if (overlayRect) {
           const isValid = isForwardTarget({ lane: drag.sourceLane, slot: drag.sourceSlot }, target);
+          const targetLane = Number(target?.dataset.connectionTargetLane);
+          const targetPoint = isValid
+            ? centerInOverlay(target, overlayRect)
+            : { x: event.clientX - overlayRect.left, y: event.clientY - overlayRect.top };
           setConnectionPreview({
-            d: cablePath(
-              drag.startX,
-              drag.startY,
-              event.clientX - overlayRect.left,
-              event.clientY - overlayRect.top,
-            ),
+            d: isValid
+              ? routedCablePath(
+                { x: drag.startX, y: drag.startY },
+                targetPoint,
+                drag.sourceLane,
+                targetLane,
+                root,
+                overlayRect,
+              )
+              : cablePath(
+                drag.startX,
+                drag.startY,
+                targetPoint.x,
+                targetPoint.y,
+              ),
             valid: Boolean(isValid),
           });
         }
@@ -361,8 +469,17 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
         markConnectionOver(target, true);
         const bounds = overlayRef.current?.getBoundingClientRect();
         if (bounds && Number.isFinite(drag.startX) && Number.isFinite(drag.startY)) {
+          const targetLane = Number(target.dataset.connectionTargetLane);
+          const targetPoint = centerInOverlay(target, bounds);
           setConnectionPreview({
-            d: cablePath(drag.startX, drag.startY, event.clientX - bounds.left, event.clientY - bounds.top),
+            d: routedCablePath(
+              { x: drag.startX, y: drag.startY },
+              targetPoint,
+              drag.source.lane,
+              targetLane,
+              root,
+              bounds,
+            ),
             valid: true,
           });
         }

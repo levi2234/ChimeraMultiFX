@@ -251,8 +251,11 @@ void dispatchShort(uint8_t button) {
 		if (action.type == ButtonManager::ActionType::LooperCommand) {
 			continue;
 		} else if (action.type == ButtonManager::ActionType::EffectToggle) {
-			const bool enabled = valuePosition >= 0
-				&& reply.body.substring(valuePosition + 1).indexOf("true") >= 0;
+			String enabledValue = valuePosition >= 0
+				? reply.body.substring(valuePosition + 1)
+				: String();
+			enabledValue.trim();
+			const bool enabled = enabledValue == "true" || enabledValue == "1" || enabledValue == "on";
 			BridgeServer::notifySlotChanged(action.lane, action.slot, enabled);
 		} else if (valuePosition >= 0) {
 			const float value = reply.body.substring(valuePosition + 1).toFloat();
