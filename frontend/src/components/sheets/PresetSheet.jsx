@@ -13,21 +13,26 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
   const [name, setName] = useState('');
   const [newBank, setNewBank] = useState(activePreset?.bank || 1);
   const [newSlot, setNewSlot] = useState(activePreset?.slot || 'A');
-  const presetGroups = useMemo(() => {
-    const groups = new Map();
-    catalog.forEach((preset) => {
+  const [search, setSearch] = useState('');
+  const [bankFilter, setBankFilter] = useState('');
+  const [slotFilter, setSlotFilter] = useState('');
+  const presetEntries = useMemo(() => catalog
+    .map((preset) => {
       const location = presetLocation(preset.id);
-      if (!location) return;
-      if (!groups.has(location.bank)) groups.set(location.bank, []);
-      groups.get(location.bank).push({ ...preset, ...location });
+      return location ? { ...preset, ...location } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.bank - b.bank || a.slot.localeCompare(b.slot)), [catalog]);
+  const banks = useMemo(() => [...new Set(presetEntries.map((preset) => preset.bank))].sort((a, b) => a - b), [presetEntries]);
+  const filteredPresets = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+    return presetEntries.filter((preset) => {
+      const matchesSearch = !normalizedSearch || `${preset.id} ${preset.name}`.toLowerCase().includes(normalizedSearch);
+      const matchesBank = !bankFilter || preset.bank === Number(bankFilter);
+      const matchesSlot = !slotFilter || preset.slot === slotFilter;
+      return matchesSearch && matchesBank && matchesSlot;
     });
-    return [...groups.entries()]
-      .sort(([bankA], [bankB]) => bankA - bankB)
-      .map(([bank, presets]) => ({
-        bank,
-        presets: presets.sort((a, b) => a.slot.localeCompare(b.slot)),
-      }));
-  }, [catalog]);
+  }, [presetEntries, search, bankFilter, slotFilter]);
   const presetsById = useMemo(() => new Map(catalog.map((preset) => [preset.id, preset])), [catalog]);
 
   const beginRename = (preset) => {
@@ -37,6 +42,9 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
   const beginCreate = () => {
     setEditor({ mode: 'create' });
     setName('');
+    setSearch('');
+    setBankFilter('');
+    setSlotFilter('');
   };
   const chooseBank = (value) => setNewBank(Math.max(1, Math.min(99, Number(value) || 1)));
 
@@ -55,6 +63,32 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
       </div>
 
       {!available && <div class="preset-unavailable" role="status"><strong>Preset storage unavailable</strong><span>{error || 'Insert a writable SD card to load and save presets.'}</span></div>}
+
+      <div class="preset-browser-controls">
+        <label class="preset-search">
+          <span aria-hidden="true">⌕</span>
+          <input type="search" value={search} onInput={(event) => setSearch(event.currentTarget.value)} placeholder="Search presets" aria-label="Search presets" />
+        </label>
+        <details class="preset-location-filter">
+          <summary>Find by bank or slot <span aria-hidden="true">⌄</span></summary>
+          <div class="preset-location-options">
+            <label>Bank
+              <select value={bankFilter} onChange={(event) => setBankFilter(event.currentTarget.value)}>
+                <option value="">All banks</option>
+                {banks.map((bank) => <option value={bank} key={bank}>Bank {bank}</option>)}
+              </select>
+            </label>
+            <label>Slot
+              <select value={slotFilter} onChange={(event) => setSlotFilter(event.currentTarget.value)}>
+                <option value="">All slots</option>
+                {SLOT_LETTERS.map((slot) => <option value={slot} key={slot}>Slot {slot}</option>)}
+              </select>
+            </label>
+            {(bankFilter || slotFilter) && <button type="button" class="preset-filter-clear" onClick={() => { setBankFilter(''); setSlotFilter(''); }}>Clear location</button>}
+          </div>
+        </details>
+        <span class="preset-result-count">{filteredPresets.length} shown</span>
+      </div>
 
       {editor?.mode === 'create' && (
         <form class="preset-create-form" onSubmit={(event) => {
@@ -76,44 +110,40 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
       )}
 
       <div class="preset-list" aria-busy={busy}>
-        {presetGroups.length === 0 && available && <div class="preset-empty" role="status"><strong>No presets saved</strong><span>Use New preset to save the current effect setup.</span></div>}
-        {presetGroups.map(({ bank, presets }) => (
-          <section class="preset-group" aria-labelledby={`preset-bank-${bank}`} key={bank}>
-            <h3 id={`preset-bank-${bank}`}>Bank {bank}</h3>
-            {presets.map((preset) => {
-              const active = activePreset?.id === preset.id;
-              return (
-                <article class={`preset-row ${active ? 'is-active' : ''}`} key={preset.id}>
-                  <strong class="preset-id"><small>Slot</small>{preset.slot}</strong>
-                  <span class="preset-name">{preset.name}</span>
-                  <div class="preset-actions">
-                    <button type="button" onClick={() => onLoad(preset.id)} disabled={busy || !available}>Load</button>
-                    <button type="button" onClick={() => {
-                      if (confirm(`Overwrite ${preset.id} — ${preset.name}?`)) onSave(preset.id, preset.name);
-                    }} disabled={busy || !writable}>Save current</button>
-                    <button type="button" onClick={() => beginRename(preset)} disabled={busy || !writable}>Rename</button>
-                    <button type="button" class="danger-action" onClick={() => {
-                      if (confirm(`Remove ${preset.id} — ${preset.name}?`)) onRemove(preset.id);
-                    }} disabled={busy || !writable}>Remove</button>
-                  </div>
-                  {editor?.mode === 'rename' && editor.id === preset.id && (
-                    <form class="preset-name-form" onSubmit={(event) => {
-                      event.preventDefault();
-                      const nextName = name.trim();
-                      if (!nextName) return;
-                      setEditor(null);
-                      onRename(preset.id, nextName);
-                    }}>
-                      <input autoFocus maxLength="40" value={name} onInput={(event) => setName(event.currentTarget.value)} placeholder="Preset name" aria-label={`Name for preset ${preset.id}`} />
-                      <button type="submit" disabled={!name.trim()}>Rename</button>
-                      <button type="button" onClick={() => setEditor(null)}>Cancel</button>
-                    </form>
-                  )}
-                </article>
-              );
-            })}
-          </section>
-        ))}
+        {presetEntries.length === 0 && available && <div class="preset-empty" role="status"><strong>No presets saved</strong><span>Use New preset to save the current effect setup.</span></div>}
+        {presetEntries.length > 0 && filteredPresets.length === 0 && <div class="preset-empty" role="status"><strong>No matching presets</strong><span>Adjust your search or bank and slot filters.</span></div>}
+        {filteredPresets.map((preset) => {
+          const active = activePreset?.id === preset.id;
+          return (
+            <article class={`preset-row ${active ? 'is-active' : ''}`} key={preset.id}>
+              <strong class="preset-id" aria-label={`Bank ${preset.bank}, slot ${preset.slot}`}>{preset.id}</strong>
+              <span class="preset-name">{preset.name}</span>
+              <div class="preset-actions">
+                <button type="button" onClick={() => onLoad(preset.id)} disabled={busy || !available}>Load</button>
+                <button type="button" onClick={() => {
+                  if (confirm(`Overwrite ${preset.id} — ${preset.name}?`)) onSave(preset.id, preset.name);
+                }} disabled={busy || !writable}>Save current</button>
+                <button type="button" onClick={() => beginRename(preset)} disabled={busy || !writable}>Rename</button>
+                <button type="button" class="danger-action" onClick={() => {
+                  if (confirm(`Remove ${preset.id} — ${preset.name}?`)) onRemove(preset.id);
+                }} disabled={busy || !writable}>Remove</button>
+              </div>
+              {editor?.mode === 'rename' && editor.id === preset.id && (
+                <form class="preset-name-form" onSubmit={(event) => {
+                  event.preventDefault();
+                  const nextName = name.trim();
+                  if (!nextName) return;
+                  setEditor(null);
+                  onRename(preset.id, nextName);
+                }}>
+                  <input autoFocus maxLength="40" value={name} onInput={(event) => setName(event.currentTarget.value)} placeholder="Preset name" aria-label={`Name for preset ${preset.id}`} />
+                  <button type="submit" disabled={!name.trim()}>Rename</button>
+                  <button type="button" onClick={() => setEditor(null)}>Cancel</button>
+                </form>
+              )}
+            </article>
+          );
+        })}
       </div>
     </Sheet>
   );

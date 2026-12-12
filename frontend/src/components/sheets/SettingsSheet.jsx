@@ -239,7 +239,7 @@ export function SettingsSheet({
                 key={section.id}
               >
                 <span class="settings-category-icon"><SettingsCategoryIcon type={section.icon} /></span>
-                <div><strong>{section.title}</strong><small>{section.settings.length} settings</small></div>
+                <div><strong>{section.title}</strong></div>
                 <b aria-hidden="true">›</b>
               </button>
             ))}
@@ -254,7 +254,6 @@ export function SettingsSheet({
             </section>
           ))}
           {!visibleSections.length && <div class="settings-empty"><strong>No settings found</strong><span>Try a different search term.</span></div>}
-          <p class="settings-note">Unavailable hardware features remain visible and are marked planned.</p>
         </div>
       </div>
     </Sheet>
