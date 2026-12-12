@@ -13,6 +13,7 @@
 
 namespace {
 constexpr uint32_t Esp32RestartDelayMs = 350;
+constexpr size_t MaxPresetPatches = 64;
 WebServer* server = nullptr;
 WebSocketsServer* webSocket = nullptr;
 bool esp32RestartPending = false;
@@ -305,19 +306,22 @@ bool parseFootswitchNumber(const char* name, int maximum, int& result) {
 	return true;
 }
 
+bool isHexadecimal(const char* value, size_t expectedLength) {
+	if (!value || strlen(value) != expectedLength) return false;
+	for (size_t index = 0; index < expectedLength; ++index) {
+		const char digit = value[index];
+		if (!((digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f')
+			|| (digit >= 'A' && digit <= 'F'))) return false;
+	}
+	return true;
+}
+
 bool copyActionParameter(ButtonManager::ActionType type, ButtonManager::Action& action) {
 	if (type == ButtonManager::ActionType::PatchSelect) {
 		if (!server->hasArg("patch_key") || !server->hasArg("mask")) return false;
 		String patchKey = server->arg("patch_key");
 		String mask = server->arg("mask");
-		if (patchKey.length() != 8 || mask.length() != 8) return false;
-		for (size_t index = 0; index < 8; ++index) {
-			const auto isHexDigit = [](char value) {
-				return (value >= '0' && value <= '9') || (value >= 'a' && value <= 'f')
-					|| (value >= 'A' && value <= 'F');
-			};
-			if (!isHexDigit(patchKey[index]) || !isHexDigit(mask[index])) return false;
-		}
+		if (!isHexadecimal(patchKey.c_str(), 8) || !isHexadecimal(mask.c_str(), 8)) return false;
 		patchKey.toLowerCase();
 		mask.toLowerCase();
 		const String encoded = patchKey + mask;
@@ -560,6 +564,11 @@ bool validPresetDocument(const String& body, const String& requestedId) {
 			if (track < 0 || track >= 3) return false;
 			continue;
 		}
+		if (schemaVersion == 2 && action["type"].is<const char*>()
+			&& String(action["type"].as<const char*>()) == "patch_select") {
+			if (!isHexadecimal(action["patchKey"], 8) || !isHexadecimal(action["mask"], 8)) return false;
+			continue;
+		}
 		if (!action["lane"].is<int>() || !action["slot"].is<int>()) return false;
 		const int lane = action["lane"];
 		const int slot = action["slot"];
@@ -578,6 +587,27 @@ bool validPresetDocument(const String& body, const String& requestedId) {
 			if (!isAlphaNumeric(parameter[index]) && parameter[index] != '_') return false;
 		}
 		if (!effects[slot]["params"][parameter].is<float>()) return false;
+	}
+
+	const JsonVariantConst effectPatchesValue = root["effect_patches"];
+	if (!effectPatchesValue.isUnbound()) {
+		if (!effectPatchesValue.is<JsonArrayConst>()) return false;
+		JsonArrayConst effectPatches = effectPatchesValue.as<JsonArrayConst>();
+		if (effectPatches.size() > MaxPresetPatches) return false;
+		for (JsonObjectConst patch : effectPatches) {
+			if (!patch["id"].is<const char*>() || !patch["name"].is<const char*>()
+				|| !patch["mask"].is<const char*>()) return false;
+			const char* patchId = patch["id"];
+			const char* patchName = patch["name"];
+			if (strlen(patchId) == 0 || strlen(patchId) > 40
+				|| strlen(patchName) == 0 || strlen(patchName) > 64
+				|| !isHexadecimal(patch["mask"], 8)) return false;
+			for (size_t index = 0; patchId[index] != '\0'; ++index) {
+				const char value = patchId[index];
+				if (!((value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z')
+					|| (value >= '0' && value <= '9') || value == '_' || value == '-')) return false;
+			}
+		}
 	}
 	return true;
 }

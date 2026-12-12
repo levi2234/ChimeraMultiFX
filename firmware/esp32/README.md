@@ -26,7 +26,7 @@ By default, switches 1-4 toggle slots 1-4 in lane 1. Long-press an effect and se
 
 Connect the SD card over SPI using CS GPIO5, SCK GPIO18, MISO GPIO19, and MOSI GPIO23. The optional SD subsystem never blocks normal startup. When writable storage is available, the firmware creates `/presets` automatically.
 
-Select the bank/slot mark in the top-left of the UI to browse banks 1-99 and slots A-D. A preset stores its ID and name, BPM, all four lane routes and levels, the ordered effects with parameters and bypass states, and footswitch assignments. Theme choices, open panels, diagnostics, CPU readings, and other transient browser state are not stored. Existing slots require overwrite confirmation. Interrupted overwrites retain a recoverable backup which is restored on the next boot.
+Select the bank/slot mark in the top-left of the UI to browse banks 1-99 and slots A-D. A preset stores its ID and name, BPM, all four lane routes and levels, the ordered effects with parameters and bypass states, compatible board patches, and footswitch assignments. Theme choices, open panels, diagnostics, CPU readings, and other transient browser state are not stored. Existing slots require overwrite confirmation. Interrupted overwrites retain a recoverable backup which is restored on the next boot.
 
 ## Build and upload
 

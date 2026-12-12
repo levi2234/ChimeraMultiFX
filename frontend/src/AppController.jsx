@@ -24,6 +24,7 @@ const FALLBACK_INFO = {
 
 const MAX_FOOTSWITCH_ACTIONS = 48;
 const MAX_ACTION_PARAMETER_LENGTH = 23;
+const MAX_PRESET_PATCHES = 64;
 const EMPTY_LOOPER = {
   max_seconds: 60,
   tracks: Array.from({ length: 3 }, (_, track) => ({
@@ -118,6 +119,20 @@ function validatePreset(preset, capabilities) {
   }
   if (preset.schema_version === 2 && !Array.isArray(preset.footswitch_actions)) {
     throw new Error('Invalid footswitch actions');
+  }
+  if (preset.effect_patches !== undefined) {
+    if (!Array.isArray(preset.effect_patches) || preset.effect_patches.length > MAX_PRESET_PATCHES) {
+      throw new Error('Invalid saved patches');
+    }
+    const patchIds = new Set();
+    preset.effect_patches.forEach((patch) => {
+      if (!patch || typeof patch.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(patch.id)
+        || patchIds.has(patch.id) || typeof patch.name !== 'string' || !patch.name.trim()
+        || patch.name.length > 28 || !/^[0-9a-f]{8}$/i.test(patch.mask || '')) {
+        throw new Error('Invalid saved patch');
+      }
+      patchIds.add(patch.id);
+    });
   }
   const footswitchActions = presetFootswitchActions(preset);
   if (footswitchActions.length > MAX_FOOTSWITCH_ACTIONS) {
@@ -645,10 +660,13 @@ export function AppController() {
         : type === 'patch_select'
           ? { button, type, patchKey, mask }
           : { button, type, lane, slot, ...(parameter ? { parameter } : {}) })),
+      effect_patches: effectPatches
+        .filter((patch) => patch.board === patchBoard)
+        .map(({ id: patchId, name: patchName, mask }) => ({ id: patchId, name: patchName, mask })),
       footswitch_assignments: (footswitches?.assignments || [])
         .map(({ button, lane, slot }) => ({ button, lane, slot })),
     };
-  }, [commands, footswitches]);
+  }, [commands, effectPatches, footswitches, patchBoard]);
 
   const applyPresetDsp = useCallback(async (preset) => {
     for (let laneIndex = 0; laneIndex < info.max_lanes; laneIndex += 1) await commands.clear(laneIndex);
@@ -693,7 +711,19 @@ export function AppController() {
       await applyPresetDsp(preset);
       await replaceAssignments(presetFootswitchActions(preset));
       await refreshLanes();
+      const loadedBoard = effectBoardSignature(preset.lanes.map((lane) => ({
+        ...lane,
+        effects: lane.effects.map((effect, slot) => ({
+          ...effect,
+          name: effectId(effect.name),
+          slot,
+        })),
+      })));
       setTempo(await commands.tempo());
+      const loadedPatches = Array.isArray(preset.effect_patches)
+        ? preset.effect_patches
+        : effectPatches.filter((patch) => patch.board === loadedBoard);
+      setEffectPatches(loadedPatches.map((patch) => ({ ...patch, board: loadedBoard })));
       setActivePreset({ ...identity, name: preset.name });
       setSheet(null);
     } catch (problem) {
@@ -709,7 +739,7 @@ export function AppController() {
     } finally {
       setBusy(false);
     }
-  }, [applyPresetDsp, capturePreset, commands, daisyOnline, info, refreshLanes, replaceAssignments, showError]);
+  }, [applyPresetDsp, capturePreset, commands, daisyOnline, effectPatches, info, refreshLanes, replaceAssignments, showError]);
 
   const storePreset = useCallback(async (id, name) => {
     if (!daisyOnline) {
