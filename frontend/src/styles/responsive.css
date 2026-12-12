@@ -24,10 +24,6 @@
   .endpoint strong { max-width: 62px; font-size: .65rem; }
   .signal-line { top: 59px; }
   .chain-content { padding-inline: 14px; }
-  .cortex-library-sheet { width: min(360px, 92vw); }
-  .cortex-library { grid-template-columns: 66px minmax(0, 1fr); }
-  .cortex-category-rail { padding: 10px 6px; }
-  .cortex-category { width: 52px; height: 52px; }
   .route-flow { grid-template-columns: 1fr; }
   .route-flow-arrow { height: 30px; transform: rotate(90deg); }
   .settings-workspace { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }

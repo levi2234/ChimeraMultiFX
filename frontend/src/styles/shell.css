@@ -1,5 +1,5 @@
 .touch-app { display: grid; grid-template-rows: 88px minmax(0, 1fr); height: 100dvh; overflow: hidden; background: transparent; }
-.app-header { position: relative; z-index: 20; display: flex; align-items: center; gap: 66px; min-width: 0; padding: 10px 29px 8px; border-bottom: 1px solid #c8c5be; }
+.app-header { position: relative; z-index: 20; display: flex; align-items: center; gap: 22px; min-width: 0; padding: 10px 29px 8px; border-bottom: 1px solid #c8c5be; }
 .brand-mark { display: flex; align-items: baseline; flex: 0 0 76px; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 4rem; font-weight: 800; line-height: .82; letter-spacing: -.12em; cursor: pointer; }
 .brand-mark span { color: #7bc4b2; }
 .brand-mark:hover span, .brand-mark.is-active span { color: var(--violet); }

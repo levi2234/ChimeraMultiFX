@@ -60,16 +60,16 @@ const EFFECT_GLYPHS = {
   notch: '⌄',
   eq: '≡',
   autowah: '◒',
-  boss_bd2: 'BD',
-  proco_rat2: 'R',
+  boss_bd2: '↗',
+  proco_rat2: '◉',
   killswitch: '×',
   ehx_qtron: '∿',
   catalinbread_topanga: '⌇',
   ehx_deluxe_memory_man: '∞',
-  tuner: 'T',
-  sola_sound_tone_bender_mk2: 'TB',
+  tuner: '♩',
+  sola_sound_tone_bender_mk2: 'ϟ',
   mxr_dyna_comp: '↓',
-  boss_mt2: 'MZ',
+  boss_mt2: '✹',
 };
 
 const EFFECT_LABELS = {
@@ -124,7 +124,8 @@ const EFFECT_SUBCATEGORIES = {
     { id: 'flanger', label: 'Flanger', effects: ['boss_bf2'] },
     { id: 'phaser', label: 'Phaser', effects: ['mxr_phase90'] },
     { id: 'vibe', label: 'Vibe', effects: ['univibe'] },
-    { id: 'tremolo', label: 'Tremolo', effects: ['tremolo', 'killswitch'] },
+    { id: 'tremolo', label: 'Tremolo', effects: ['tremolo'] },
+    { id: 'stutter', label: 'Stutter', effects: ['killswitch'] },
     { id: 'pitch', label: 'Pitch', effects: ['sub_n_up'] },
   ],
   time: [
