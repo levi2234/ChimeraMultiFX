@@ -6,6 +6,7 @@ import { useFootswitches } from './hooks/useFootswitches.js';
 import { CommandManager } from './protocol/CommandManager.js';
 import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
 import { effectId } from './effects.js';
+import { inputFeedsEarlierLane } from './routing.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 import { tunerKey } from './tuner.js';
 
@@ -13,13 +14,12 @@ const FALLBACK_INFO = {
   sample_rate: null,
   max_lanes: 4,
   effects: [],
-  inputs: ['in1', 'in2', 'mix', 'lane0', 'lane1', 'lane2', 'lane3'],
+  inputs: ['none', 'in1', 'in2', 'mix', 'lane0', 'lane1', 'lane2', 'lane3'],
   outputs: ['out1', 'out2', 'both', 'none'],
   commands: [],
   offline: true,
 };
 
-const FALLBACK_EFFECTS = ['compressor', 'eq', 'chorus', 'tremolo'];
 const MAX_FOOTSWITCH_ACTIONS = 48;
 const MAX_ACTION_PARAMETER_LENGTH = 23;
 const EMPTY_LOOPER = {
@@ -75,9 +75,13 @@ function validatePreset(preset, capabilities) {
   const inputs = new Set(capabilities.inputs || []);
   const outputs = new Set(capabilities.outputs || []);
   preset.lanes.forEach((lane, laneIndex) => {
+    const splitSlot = lane?.split_slot ?? -1;
     if (lane?.lane !== laneIndex || !inputs.has(lane.input) || !outputs.has(lane.output)
+      || !inputFeedsEarlierLane(lane.input, laneIndex)
       || !Number.isFinite(lane.level) || lane.level < 0 || lane.level > 2
-      || !Array.isArray(lane.effects) || lane.effects.length > capabilities.max_slots) {
+      || !Array.isArray(lane.effects) || lane.effects.length > capabilities.max_slots
+      || !Number.isInteger(splitSlot) || splitSlot < -1 || splitSlot > lane.effects.length
+      || (laneIndex % 2 !== 0 && splitSlot >= 0)) {
       throw new Error(`Invalid lane ${laneIndex + 1} in preset`);
     }
     lane.effects.forEach((effect) => {
@@ -92,6 +96,15 @@ function validatePreset(preset, capabilities) {
       });
     });
   });
+  preset.lanes.forEach((lane, targetLane) => lane.effects.forEach((effect, targetSlot) => {
+    if (!effect.input_from) return;
+    const { lane: sourceLane, slot: sourceSlot } = effect.input_from;
+    const source = preset.lanes[sourceLane]?.effects?.[sourceSlot];
+    if (!Number.isInteger(sourceLane) || !Number.isInteger(sourceSlot) || !source
+      || sourceLane > targetLane || (sourceLane === targetLane && sourceSlot >= targetSlot)) {
+      throw new Error(`Invalid effect connection into FX ${targetLane + 1}, effect ${targetSlot + 1}`);
+    }
+  }));
   if (preset.schema_version === 1 && !Array.isArray(preset.footswitch_assignments)) {
     throw new Error('Invalid footswitch assignments');
   }
@@ -128,12 +141,11 @@ function validatePreset(preset, capabilities) {
 const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane) => ({
   lane,
   active: false,
-  input: lane === 0 ? 'in1' : 'mix',
-  output: lane === 0 ? 'both' : 'none',
+  input: lane === 0 ? 'in1' : lane === 1 ? 'in2' : 'none',
+  output: lane === 0 ? 'out1' : lane === 1 ? 'out2' : 'none',
+  split_slot: -1,
   level: 1,
-  effects: lane === 0
-    ? FALLBACK_EFFECTS.map((name, slot) => ({ lane, slot, name, enabled: true, params: {} }))
-    : [],
+  effects: [],
 }));
 
 export function AppController() {
@@ -492,6 +504,28 @@ export function AppController() {
     });
   }, [commands, footswitches, info, mutate, replaceAssignments, showError]);
 
+  const connectEffects = useCallback(async (sourceLane, sourceSlot, targetLane, targetSlot) => {
+    if (info?.offline) {
+      showError('Daisy unavailable; retry refresh');
+      return;
+    }
+    if (sourceLane > targetLane || (sourceLane === targetLane && sourceSlot >= targetSlot)) {
+      showError('Connections must flow forward through the effects');
+      return;
+    }
+    await mutate(() => commands.connect(sourceLane, sourceSlot, targetLane, targetSlot), {
+      laneIndexes: [sourceLane, targetLane],
+    });
+  }, [commands, info, mutate, showError]);
+
+  const disconnectEffect = useCallback(async (targetLane, targetSlot) => {
+    if (info?.offline) {
+      showError('Daisy unavailable; retry refresh');
+      return;
+    }
+    await mutate(() => commands.disconnect(targetLane, targetSlot), { laneIndexes: [targetLane] });
+  }, [commands, info, mutate, showError]);
+
   const tapTempo = useCallback(async () => {
     if (!daisyOnline || !info?.commands?.includes('tempo tap')) return;
     setBusy(true);
@@ -535,12 +569,20 @@ export function AppController() {
       const effects = [];
       for (const summary of lane.effects) {
         const effect = await commands.statusSlot(laneIndex, summary.slot);
-        effects.push({ name: effectId(effect.name), enabled: effect.enabled, params: effect.params });
+        effects.push({
+          name: effectId(effect.name),
+          enabled: effect.enabled,
+          params: effect.params,
+          ...(Number.isInteger(summary.input_from_lane) && summary.input_from_lane >= 0
+            ? { input_from: { lane: summary.input_from_lane, slot: summary.input_from_slot } }
+            : {}),
+        });
       }
       capturedLanes.push({
         lane: laneIndex,
         input: lane.input,
         output: lane.output,
+        split_slot: lane.split_slot ?? -1,
         level: lane.level,
         effects,
       });
@@ -575,6 +617,17 @@ export function AppController() {
           await commands.set(lane.lane, slot, parameter, Number(value).toPrecision(7));
         }
         if (!effect.enabled) await commands.bypass(lane.lane, slot, false);
+      }
+    }
+    for (const lane of preset.lanes) {
+      for (let targetSlot = 0; targetSlot < lane.effects.length; targetSlot += 1) {
+        const source = lane.effects[targetSlot].input_from;
+        if (source) await commands.connect(source.lane, source.slot, lane.lane, targetSlot);
+      }
+    }
+    for (const lane of preset.lanes) {
+      if (lane.lane % 2 === 0 && (lane.split_slot ?? -1) >= 0) {
+        await commands.split(lane.lane, lane.split_slot);
       }
     }
     await commands.setTempo(preset.tempo_bpm);
@@ -708,6 +761,8 @@ export function AppController() {
           : setSheet({ type: 'library', lane, slot })}
         onRoute={(lane) => info?.offline ? showError('Daisy unavailable; retry refresh') : setSheet({ type: 'route', lane })}
         onMove={moveEffect}
+        onConnectEffect={connectEffects}
+        onDisconnectEffect={disconnectEffect}
       />
 
       {sheet?.type === 'presets' && (
@@ -828,10 +883,18 @@ export function AppController() {
       {sheet?.type === 'route' && routedLane && (
         <RouteSheet
           lane={routedLane}
+          allLanes={lanes}
           info={info}
           onRoute={(input, output) => mutate(() => commands.route(routedLane.lane, input, output), {
             laneIndexes: [routedLane.lane],
           })}
+          onSplit={(slot) => mutate(() => commands.split(routedLane.lane, slot), {
+            laneIndexes: [routedLane.lane, routedLane.lane + 1],
+          })}
+          onUnsplit={() => mutate(() => commands.unsplit(routedLane.lane), {
+            laneIndexes: [routedLane.lane, routedLane.lane + 1],
+          })}
+          onEditPair={(pairLane) => setSheet({ type: 'route', lane: pairLane })}
           onLevel={(value) => mutate(() => commands.level(routedLane.lane, value), {
             laneIndexes: [routedLane.lane],
           })}

@@ -231,6 +231,12 @@ export class CommandManager {
   clear(lane) { return this.send(`clear ${lane}`); }
   move(fromLane, fromSlot, toLane, toSlot) { return this.send(`move ${fromLane} ${fromSlot} ${toLane} ${toSlot}`); }
   route(lane, input, output) { return this.send(`route ${lane} ${input} ${output}`); }
+  split(lane, slot) { return this.send(`split ${lane} ${slot}`); }
+  unsplit(lane) { return this.send(`unsplit ${lane}`); }
+  connect(sourceLane, sourceSlot, targetLane, targetSlot) {
+    return this.send(`connect ${sourceLane} ${sourceSlot} ${targetLane} ${targetSlot}`);
+  }
+  disconnect(targetLane, targetSlot) { return this.send(`disconnect ${targetLane} ${targetSlot}`); }
   set(lane, slot, parameter, value) { return this.send(`set ${lane} ${slot} ${parameter} ${value}`); }
   bypass(lane, slot, enabled) { return this.send(`bypass ${lane} ${slot} ${enabled ? 1 : 0}`); }
   level(lane, value) { return this.send(`level ${lane} ${value}`); }

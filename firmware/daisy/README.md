@@ -100,12 +100,56 @@ For later uploads, the bootloader does not need to be reinstalled. If the Daisy
 bootloader LED never pulses after a RESET-only press, enter STM32 ROM DFU using
 the one-time setup sequence above and run `make program-boot` again.
 
+## Audio routing
+
+The four effect lanes route independently. On startup, lane 0 maps input 1 to
+output 1, lane 1 maps input 2 to output 2, and lanes 2-3 are unpatched. Each
+lane can select a hardware input or an earlier FX lane as its source and can
+send its result to output 1, output 2, both, or nowhere. A lane set to `none`
+for output can still feed a later lane.
+
+Selecting the same source on several lanes creates parallel branches; routing
+those branches to the same output sums them, with each lane's level controlling
+its contribution. `both` duplicates a mono lane signal to outputs 1 and 2.
+Input `mix` averages the two hardware inputs to mono. A lane can only read an
+earlier lane, which keeps signal flow acyclic. If every lane has no output, the
+router is silent rather than passing the inputs through an implicit dry path.
+
+Paired lanes can split one chain midstream. For example, `split 0 3` shares
+effects 1-3 on lane 0, then runs lane 0's remaining effects and all of lane 1's
+effects as independent branches. Set lane 0's output to `out1` and lane 1's
+output to `out2` for separate left/right paths; each branch keeps its own level
+and output destination. `unsplit 0` restores independent lane inputs. The same
+arrangement is available for lanes 2 and 3 with `split 2 <slot>`.
+
+Each effect can also receive a direct connection from any earlier effect. For
+example, `connect 0 2 1 0` sends the output of lane 0's third effect to the
+input of lane 1's first effect. The source still feeds its normal next effect,
+so this creates a fan-out. A direct connection replaces the destination's
+normal serial predecessor; `disconnect <lane> <slot>` restores that serial
+input. Connections are evaluated in lane/slot order, which keeps the graph
+acyclic. Moving effects updates their attached connections; removing a source
+clears connections that referred to it.
+
+A moving left/right pan is a separate operation from this fixed split: it needs
+changing branch balance over time. The split provides parallel output paths for
+that kind of stereo effect or automation to use later.
+
 ## Quick test
 
 The bridge protocol helper can exercise the UART command path from a host PC:
 
 ```bash
 python Utils/bridge_protocol_test.py --serial-port COM9 ping info status "status lane 0"
+```
+
+With three effects on lane 0, these commands create a shared prefix followed
+by independent paths:
+
+```text
+split 0 3
+route 0 in1 out1
+route 1 in1 out2
 ```
 
 State reads are intentionally split into bounded JSON responses:

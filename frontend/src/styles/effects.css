@@ -1,9 +1,15 @@
-.grid-system { display: grid; grid-template-rows: repeat(4, 112px); min-height: 0; padding: 0 16px 0; overflow: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
+.grid-system { position: relative; isolation: isolate; display: grid; grid-template-rows: repeat(4, 112px); min-height: 0; padding: 0 16px 0; overflow: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
+.connection-overlay { position: absolute; z-index: 1; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.connection-wire { fill: none; stroke: #827b88; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .82; }
+.connection-wire.is-preview { stroke: var(--violet); stroke-dasharray: 5 5; opacity: .92; }
+.connection-wire.is-preview.is-invalid { stroke: #b34942; }
+.connection-wire.is-explicit { stroke: #755594; stroke-width: 2.4; opacity: .94; }
 .lane-row { position: relative; display: grid; grid-template-columns: 102px minmax(0, 1fr) 75px; min-height: 0; border-bottom: 1px solid var(--border); background: transparent; }
 .endpoint { position: relative; z-index: 3; display: grid; align-content: center; justify-items: center; min-width: 0; height: 92px; margin: 10px 0 0; border: 1px solid var(--border); border-radius: 17px; background: #f5f2ed73; box-shadow: 0 1px 2px #25252508; transition: border-color .15s ease, background .15s ease; }
 .endpoint:hover { border-color: #aaa79f; background: #f7f5f0; }
 .endpoint strong { width: 100%; max-width: none; margin: 0 auto; padding-inline: 2px; overflow: hidden; font-size: clamp(.58rem, .7vw, .74rem); font-weight: 720; letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .endpoint-accent { width: 26px; height: 5px; margin-top: 10px; border-radius: 4px; background: #ff7773; }
+.parallel-split-marker { position: relative; z-index: 2; display: grid; flex: 0 0 auto; height: 24px; align-items: center; margin-inline: -7px; padding-inline: 5px; background: var(--surface); color: var(--violet); font-size: .48rem; font-weight: 850; letter-spacing: .03em; white-space: nowrap; }
 .lane-row:nth-child(2) .endpoint-accent { background: #edcb45; }
 .lane-row:nth-child(3) .endpoint-accent { background: #6395aa; }
 .lane-row:nth-child(4) .endpoint-accent { background: #55b795; }
@@ -13,6 +19,17 @@
 .signal-line { position: absolute; top: 50%; right: 0; left: 0; height: 1px; background: var(--line); }
 .chain-content { position: relative; z-index: 1; display: flex; align-items: center; width: max-content; min-width: 100%; height: 100%; padding: 0 22px; }
 .effect-position { display: flex; align-items: center; height: 100%; }
+.connection-port { position: relative; z-index: 4; display: grid; flex: 0 0 20px; width: 20px; height: 44px; padding: 0; place-items: center; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: #78737d; cursor: crosshair; touch-action: none; }
+.connection-port span { width: 8px; height: 8px; border: 1.5px solid currentColor; border-radius: 50%; background: var(--surface); transition: transform .12s ease, background .12s ease, box-shadow .12s ease; }
+.connection-port:focus-visible { outline: 2px solid var(--violet); outline-offset: 0; }
+.connection-port.is-input { color: var(--violet); }
+.connection-port:hover span, .connection-port.is-connecting span, .connection-port.is-connection-target span { background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent); transform: scale(1.15); }
+.connection-port.is-connectable span { border-color: var(--violet); box-shadow: 0 0 0 2px color-mix(in srgb, var(--violet) 14%, transparent); }
+.connection-port.is-patched span { display: grid; width: 14px; height: 14px; place-items: center; border-color: var(--violet); background: var(--surface); color: var(--violet); font: 800 .58rem/1 system-ui, sans-serif; }
+.connection-port.is-patched:hover span { background: var(--violet); color: white; }
+.connection-port.is-invalid-connection-target span, .endpoint.is-invalid-connection-target { color: #b34942; border-color: #b34942; }
+.endpoint.is-connection-target { border-color: var(--violet); box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 20%, transparent); }
+.effect-node-wrap.is-connection-source { z-index: 10; }
 .effect-node-wrap { position: relative; display: block; flex: 0 0 88px; width: 88px; height: 88px; }
 .effect-node-wrap.is-quick-editing { z-index: 35; }
 .effect-node { position: relative; display: grid; flex: 0 0 88px; grid-template-rows: 34px minmax(0, 1fr); width: 88px; height: 88px; place-items: center; gap: 2px; padding: 10px 6px 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #f5f2ed; box-shadow: 0 3px 7px #25252529; color: var(--ink); text-align: center; touch-action: none; user-select: none; -webkit-touch-callout: none; transition: opacity .15s ease, transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
@@ -32,6 +49,7 @@
 .effect-node.is-bypassed { border-style: dashed; opacity: .56; filter: saturate(.35); }
 .effect-node.is-bypassed::after { position: absolute; top: 7px; right: 7px; color: var(--muted); content: 'BYP'; font-size: .4rem; font-weight: 800; letter-spacing: .08em; }
 .effect-node.is-dragging { z-index: 30; opacity: .62; transform: scale(.98); box-shadow: 0 8px 18px #25252524; }
+.effect-node.is-connecting { z-index: 30; border-color: var(--violet); box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 22%, transparent); }
 .effect-node.is-quick-editing, .effect-node.is-selected { border-color: var(--effect-color); box-shadow: 0 0 0 2px color-mix(in srgb, var(--effect-color) 35%, transparent); }
 .effect-node.is-learning-footswitch { border-color: #8b69a3; box-shadow: 0 0 0 3px #9a83a252, 0 0 18px #9a83a266; animation: learn-pulse 1s ease-in-out infinite alternate; }
 .effect-learn-prompt { position: absolute; right: 4px; bottom: 4px; left: 4px; z-index: 2; padding: 3px 2px; border-radius: 4px; background: #9a83a2; color: #fff; font-size: .42rem; font-weight: 850; letter-spacing: .08em; }
@@ -49,7 +67,5 @@
 .quick-remove { background: #e9857f; color: #fff; font-size: 1rem; }
 .drop-zone { position: relative; display: block; flex: 0 0 20px; width: 20px; height: 76px; border-radius: 8px; transition: width .3s cubic-bezier(.22, .75, .2, 1), flex-basis .3s cubic-bezier(.22, .75, .2, 1), background .24s ease, box-shadow .24s ease; }
 .drop-zone.is-drop-target { width: 30px; flex-basis: 30px; background: #9a83a21f; box-shadow: inset 0 0 0 1px var(--violet); }
-.insert-node { position: absolute; top: 50%; left: 50%; z-index: 4; display: grid; width: 18px; height: 28px; padding: 0 0 2px; place-items: center; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--muted); font-size: 1rem; font-weight: 400; line-height: 1; opacity: .78; transform: translate(-50%, -50%); transition: color .15s ease, opacity .15s ease, transform .15s ease; }
-.insert-node:hover, .insert-node:focus-visible { background: transparent; color: var(--violet); opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
 .add-node { z-index: 2; display: grid; flex: 0 0 76px; width: 76px; height: 76px; place-items: center; border: 1px solid var(--border); border-radius: 14px; background: #f3f0ea9c; color: var(--ink); font-size: 1.7rem; font-weight: 350; transition: background .15s ease, border-color .15s ease, color .15s ease; }
 .add-node:hover { border-color: #aaa79f; background: var(--surface); }

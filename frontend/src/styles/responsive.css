@@ -86,6 +86,10 @@
   .parameter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .parameter-control { min-height: 142px; padding-inline: 8px; }
   .route-choices { grid-template-columns: 1fr 1fr; }
+  .route-preview { gap: 8px; font-size: .58rem; }
+  .route-preview.is-split > div { gap: 7px; font-size: .56rem; }
+  .parallel-routing > header { align-items: flex-start; flex-direction: column; gap: 9px; }
+  .split-position { grid-template-columns: minmax(0, 1fr) minmax(140px, 48%); }
   .clear-lane-zone { align-items: stretch; flex-direction: column; gap: 9px; }
   .clear-lane { width: 100%; min-height: 44px; }
   .busy-indicator { top: 70px; right: 10px; }

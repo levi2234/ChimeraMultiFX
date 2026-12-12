@@ -43,6 +43,15 @@ public:
 	EffectCategory GetCategory() const override { return EffectCategory::Dynamics; }
 };
 
+class CountingGainEffect : public GainEffect {
+public:
+	float Process(float input) override {
+		calls++;
+		return GainEffect::Process(input);
+	}
+	int calls = 0;
+};
+
 class TempoProbeEffect : public GainEffect {
 public:
 	void SetTempo(float bpm, bool restart_phase) override {
@@ -58,18 +67,70 @@ public:
 
 void CheckRouterActivation() {
 	Router router;
+	assert(router.lanes[0].input == InputSource::In_1);
+	assert(router.lanes[0].output == OutputDest::Out_1);
+	assert(router.lanes[1].input == InputSource::In_2);
+	assert(router.lanes[1].output == OutputDest::Out_2);
+	assert(router.lanes[2].input == InputSource::In_None);
+	assert(router.lanes[2].output == OutputDest::Out_None);
+	assert(router.lanes[3].input == InputSource::In_None);
+	assert(router.lanes[3].output == OutputDest::Out_None);
+
+	auto dry_defaults = router.Process(0.125f, -0.25f);
+	assert(dry_defaults.out1 == 0.125f);
+	assert(dry_defaults.out2 == -0.25f);
+
 	GainEffect effect;
 	effect.Init(SAMPLE_RATE);
 	router.lanes[0].Add(&effect);
 
 	auto wet = router.Process(0.125f, -0.25f);
 	assert(wet.out1 == 0.25f);
-	assert(wet.out2 == 0.25f);
+	assert(wet.out2 == -0.25f);
 
 	router.lanes[0].SetEffectEnabled(0, false);
-	auto dry = router.Process(0.125f, -0.25f);
-	assert(dry.out1 == 0.125f);
-	assert(dry.out2 == 0.125f);
+	auto dry_bypassed = router.Process(0.125f, -0.25f);
+	assert(dry_bypassed.out1 == 0.125f);
+	assert(dry_bypassed.out2 == -0.25f);
+}
+
+void CheckRouterParallelSplit() {
+	Router router;
+	CountingGainEffect shared;
+	GainEffect path_a;
+	GainEffect path_b;
+	shared.Init(SAMPLE_RATE);
+	path_a.Init(SAMPLE_RATE);
+	path_b.Init(SAMPLE_RATE);
+	router.lanes[0].Add(&shared);
+	router.lanes[0].Add(&path_a);
+	router.lanes[1].Add(&path_b);
+	router.lanes[0].split_slot = 1;
+
+	const auto output = router.Process(0.125f, -0.25f);
+	assert(output.out1 == 0.5f);
+	assert(output.out2 == 0.5f);
+	assert(router.lanes[0].last_out == output.out1);
+	assert(router.lanes[1].last_out == output.out2);
+	assert(shared.calls == 1);
+}
+
+void CheckSplitBoundaryChanges() {
+	Router::Lane lane;
+	GainEffect first;
+	GainEffect second;
+	GainEffect inserted;
+	lane.Add(&first);
+	lane.Add(&second);
+	lane.split_slot = 1;
+	lane.Insert(0, &inserted);
+	assert(lane.split_slot == 2);
+	lane.Remove(0);
+	assert(lane.split_slot == 1);
+	lane.Remove(1);
+	assert(lane.split_slot == 1);
+	lane.Clear();
+	assert(lane.split_slot == -1);
 }
 
 void CheckRouterTempoPropagation() {
@@ -2230,6 +2291,8 @@ int main() {
 	CheckTuner();
 	CheckThreeTrackLooper();
 	CheckRouterActivation();
+	CheckRouterParallelSplit();
+	CheckSplitBoundaryChanges();
 	CheckRouterTempoPropagation();
 	TubeScreamer tube_screamer;
 	KlonCentaur klon;

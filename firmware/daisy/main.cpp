@@ -88,7 +88,6 @@ int main(void) {
     float sr = hw.AudioSampleRate();
     tempo.Init(sr);
     looper.Init(sr);
-    router.lanes[0].input = InputSource::In_2;
 
     DaisyStorage::Init();
 

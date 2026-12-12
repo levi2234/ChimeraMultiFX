@@ -36,9 +36,12 @@ Audio flow:
 
 1. `AudioCallback()` receives input block buffers.
 2. For each sample, it calls `router.Process(in[0][i], in[1][i])`.
-3. Router processes active lanes in order.
-4. Lane outputs are summed to `out1` and/or `out2`.
-5. If no lane is active, router passes through `in1` and `in2`.
+3. Router resolves each lane's configured source and processes lanes in order.
+4. A split on lane 0 or 2 processes that lane's prefix once, then sends copies
+   through the remaining effects on Path A and the paired Path B lane.
+5. Lane outputs are summed to `out1` and/or `out2`. Default lane routes pass
+   input 1 to output 1 and input 2 to output 2, even when their effect chains
+   are empty; lanes 2-3 start unpatched.
 
 Deferred actions:
 
@@ -59,6 +62,8 @@ Commands are newline-terminated ASCII strings. They are transport-neutral: USB C
 - `bypass <lane> <slot> <0|1>`
 - `clear <lane>`
 - `route <lane> <input> <output>`
+- `split <even-lane> <slot>` / `unsplit <even-lane>`
+- `connect <source-lane> <source-slot> <target-lane> <target-slot>` / `disconnect <lane> <slot>`
 - `level <lane> <value>`
 - `params <lane> <slot>`
 - `status`
@@ -71,11 +76,20 @@ Effect names are advertised dynamically by `info` from `EffectRegistry`. The cur
 
 Input names:
 
-- `in1`, `in2`, `mix`, `lane0`, `lane1`, `lane2`, `lane3`
+- `none`, `in1`, `in2`, `mix`, `lane0`, `lane1`, `lane2`, `lane3`
 
 Output names:
 
 - `out1`, `out2`, `both`, `none`
+
+Routing behavior:
+
+- Defaults are lane 0 `in1 -> out1`, lane 1 `in2 -> out2`, and lanes 2-3 `none -> none`.
+- A lane may read a hardware input or an earlier lane. Later/self-lane feeds are rejected to keep the sample graph acyclic.
+- `split <lane> <slot>` splits even-numbered Path A lanes (0 or 2) to the following Path B lane. Effects before the slot are shared once; Path A's suffix and all of Path B then process separate copies. The paired Path B input selector is ignored while the split is active.
+- Several lanes may read the same input to create parallel branches. Their outputs are summed at the selected hardware output; `level` balances branches.
+- `both` duplicates a lane's mono signal to outputs 1 and 2. `none` suppresses the physical output while leaving the lane available to a later lane.
+- Input `mix` averages hardware inputs 1 and 2 to mono. With no routed lanes, the router outputs silence rather than falling back to a hidden dry path.
 
 Important serial implementation notes:
 
@@ -118,9 +132,18 @@ Each lane has:
 - `active`
 - `input`
 - `output`
+- `split_slot` (`-1` when unsplit; otherwise the number of shared Path A effects)
 - `last_out`
 
-Lane-to-lane routing depends on processing order. A lane can consume another lane's `last_out`; backwards or self-referential routing may use the previous processed value depending on order, so be careful when changing routing behavior.
+Lane-to-lane routing may only consume an earlier lane's `last_out`. While a
+paired split is active, the odd-numbered Path B lane receives the shared Path A
+signal and ignores its saved standalone input.
+
+An effect input may instead be patched directly from an earlier effect. The
+target's default serial predecessor is replaced, while the source retains its
+serial fan-out. The router stores source effect pointers alongside cached lane
+and slot coordinates so connections follow effect moves and are cleared when a
+source is removed. Lane/slot ordering rejects cycles.
 
 Memory ownership:
 

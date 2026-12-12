@@ -7,15 +7,16 @@
 //
 //  [Input]                                      [Output]
 //
-//  IN 1 ──┬── Lane 0: [Comp → Dist → Cab ] ──── OUT 1
-//          │
-//  IN 2 ──┴── Lane 1: [Chorus → Delay    ] ──── OUT 2
+//  IN 1 ───── Lane 0: [Comp → Dist → Cab ] ──── OUT 1
+//  IN 2 ───── Lane 1: [Chorus → Delay    ] ──── OUT 2
+//                    (other lanes can tap an earlier lane and share outputs)
 //
 // Each lane picks its input source and output destination.
 // Lanes are processed in order so lane-to-lane feeds work.
 // ============================================================
 
 enum class InputSource {
+    In_None,    // no input
     In_1,       // hardware input 1
     In_2,       // hardware input 2
     In_Mix,     // (in1 + in2) / 2
@@ -29,7 +30,7 @@ enum class OutputDest {
     Out_1,      // hardware output 1 only
     Out_2,      // hardware output 2 only
     Out_Both,   // both outputs
-    Out_None,   // muted — only used as feed for other lanes
+    Out_None,   // no physical output; may still feed another lane
 };
 
 class Router {
@@ -40,18 +41,26 @@ public:
     struct Lane {
         Effect*      slots[MAX_SLOTS] = {};
         Effect*      enabled_slots[MAX_SLOTS] = {};
+        Effect*      input_sources[MAX_SLOTS] = {};
+        int          input_source_lanes[MAX_SLOTS] = {-1, -1, -1, -1, -1, -1, -1, -1};
+        int          input_source_slots[MAX_SLOTS] = {-1, -1, -1, -1, -1, -1, -1, -1};
         int          count  = 0;
         int          enabled_count = 0;
         float        level  = 1.0f;
         bool         active = false;
-        InputSource  input  = InputSource::In_1;
-        OutputDest   output = OutputDest::Out_Both;
+        InputSource  input  = InputSource::In_None;
+        OutputDest   output = OutputDest::Out_None;
+        int          split_slot = -1;
 
         float        last_out = 0.f;
 
         void Add(Effect* fx) {
             if (count < MAX_SLOTS) {
+                if (split_slot >= 0 && count < split_slot) split_slot++;
                 slots[count++] = fx;
+                input_sources[count - 1] = nullptr;
+                input_source_lanes[count - 1] = -1;
+                input_source_slots[count - 1] = -1;
                 active = true;
                 RebuildEnabledSlots();
             }
@@ -59,8 +68,15 @@ public:
 
         void Insert(int pos, Effect* fx) {
             if (count >= MAX_SLOTS || pos > count) return;
-            for (int i = count; i > pos; i--) slots[i] = slots[i - 1];
+            if (split_slot >= 0 && pos < split_slot) split_slot++;
+            for (int i = count; i > pos; i--) {
+                slots[i] = slots[i - 1];
+                input_sources[i] = input_sources[i - 1];
+            }
             slots[pos] = fx;
+            input_sources[pos] = nullptr;
+            input_source_lanes[pos] = -1;
+            input_source_slots[pos] = -1;
             count++;
             active = true;
             RebuildEnabledSlots();
@@ -68,8 +84,15 @@ public:
 
         void Remove(int pos) {
             if (pos >= count) return;
-            for (int i = pos; i < count - 1; i++) slots[i] = slots[i + 1];
+            if (split_slot > 0 && pos < split_slot) split_slot--;
+            for (int i = pos; i < count - 1; i++) {
+                slots[i] = slots[i + 1];
+                input_sources[i] = input_sources[i + 1];
+            }
             slots[--count] = nullptr;
+            input_sources[count] = nullptr;
+            input_source_lanes[count] = -1;
+            input_source_slots[count] = -1;
             if (count == 0) active = false;
             RebuildEnabledSlots();
         }
@@ -79,15 +102,24 @@ public:
                 Effect* tmp = slots[a];
                 slots[a] = slots[b];
                 slots[b] = tmp;
+                Effect* input_tmp = input_sources[a];
+                input_sources[a] = input_sources[b];
+                input_sources[b] = input_tmp;
                 RebuildEnabledSlots();
             }
         }
 
         void Clear() {
-            for (int i = 0; i < count; i++) slots[i] = nullptr;
+            for (int i = 0; i < count; i++) {
+                slots[i] = nullptr;
+                input_sources[i] = nullptr;
+                input_source_lanes[i] = -1;
+                input_source_slots[i] = -1;
+            }
             count = 0;
             enabled_count = 0;
             active = false;
+            split_slot = -1;
         }
 
         void SetEffectEnabled(int slot, bool enabled) {
@@ -97,12 +129,15 @@ public:
         }
 
         float ProcessChain(float in) {
-            float s = in;
-            for (int i = 0; i < count; i++) {
-                s = slots[i]->Tick(s);
-            }
+            float s = ProcessRange(in, 0, count);
             last_out = s * level;
             return last_out;
+        }
+
+        float ProcessRange(float in, int first, int end) {
+            float s = in;
+            for (int i = first; i < end; i++) s = slots[i]->Tick(s);
+            return s;
         }
 
         void RebuildEnabledSlots() {
@@ -115,6 +150,26 @@ public:
     };
 
     struct Output { float out1; float out2; };
+
+    Router() {
+        lanes[0].input = InputSource::In_1;
+        lanes[0].output = OutputDest::Out_1;
+        lanes[1].input = InputSource::In_2;
+        lanes[1].output = OutputDest::Out_2;
+    }
+
+    static bool InputFeedsEarlierLane(int target_lane, InputSource source) {
+        int source_lane = -1;
+        switch (source) {
+            case InputSource::Lane_0: source_lane = 0; break;
+            case InputSource::Lane_1: source_lane = 1; break;
+            case InputSource::Lane_2: source_lane = 2; break;
+            case InputSource::Lane_3: source_lane = 3; break;
+            default: return target_lane >= 0 && target_lane < MAX_LANES;
+        }
+        return target_lane >= 0 && target_lane < MAX_LANES
+            && source_lane < target_lane;
+    }
 
     void Init(float sample_rate) {
         for (int r = 0; r < MAX_LANES; r++) {
@@ -135,48 +190,162 @@ public:
 
     Output Process(float in1, float in2) {
         float out1 = 0.f, out2 = 0.f;
-        bool any_output = false;
+        float effect_outputs[MAX_LANES][MAX_SLOTS] = {};
 
         for (int r = 0; r < MAX_LANES; r++) {
-            if (!lanes[r].active) continue;
+            Lane& lane = lanes[r];
+            if ((r % 2) == 0 && r + 1 < MAX_LANES && lane.split_slot >= 0) {
+                Lane& branch = lanes[r + 1];
+                const bool main_needed = lane.active || lane.output != OutputDest::Out_None || IsUsedAsInput(r);
+                const bool branch_needed = branch.active || branch.output != OutputDest::Out_None || IsUsedAsInput(r + 1);
+                if (!main_needed && !branch_needed) {
+                    lane.last_out = 0.0f;
+                    branch.last_out = 0.0f;
+                    r++;
+                    continue;
+                }
+
+                const float input = ResolveInput(r, in1, in2);
+                const float shared = ProcessRange(r, 0, lane.split_slot, input, effect_outputs);
+                const float main = ProcessRange(r, lane.split_slot, lane.count, shared, effect_outputs) * lane.level;
+                const float side = ProcessRange(r + 1, 0, branch.count, shared, effect_outputs) * branch.level;
+                lane.last_out = main;
+                branch.last_out = side;
+                AccumulateOutput(main, lane.output, out1, out2);
+                AccumulateOutput(side, branch.output, out1, out2);
+                r++;
+                continue;
+            }
+
+            if (!lane.active && lane.output == OutputDest::Out_None && !IsUsedAsInput(r)) {
+                lane.last_out = 0.0f;
+                continue;
+            }
 
             float feed = ResolveInput(r, in1, in2);
-            float s = lanes[r].ProcessChain(feed);
+            float s = ProcessRange(r, 0, lane.count, feed, effect_outputs) * lane.level;
+            lane.last_out = s;
 
-            switch (lanes[r].output) {
-                case OutputDest::Out_1:
-                    out1 += s;
-                    any_output = true;
-                    break;
-                case OutputDest::Out_2:
-                    out2 += s;
-                    any_output = true;
-                    break;
-                case OutputDest::Out_Both:
-                    out1 += s;
-                    out2 += s;
-                    any_output = true;
-                    break;
-                case OutputDest::Out_None:
-                    break;
-            }
+            AccumulateOutput(s, lane.output, out1, out2);
         }
 
-        if (!any_output) return {in1, in2};
         return {out1, out2};
     }
 
     void MoveEffect(int from_lane, int from_slot, int to_lane, int to_slot) {
         Effect* fx = lanes[from_lane].slots[from_slot];
+        Effect* input_source = lanes[from_lane].input_sources[from_slot];
         lanes[from_lane].Remove(from_slot);
         lanes[to_lane].Insert(to_slot, fx);
+        lanes[to_lane].input_sources[to_slot] = input_source;
+        RefreshConnectionAddresses();
+    }
+
+    bool ConnectEffects(int source_lane, int source_slot, int target_lane, int target_slot) {
+        if (!ValidEffectAddress(source_lane, source_slot) || !ValidEffectAddress(target_lane, target_slot)) return false;
+        if (!FeedsForward(source_lane, source_slot, target_lane, target_slot)) return false;
+        lanes[target_lane].input_sources[target_slot] = lanes[source_lane].slots[source_slot];
+        RefreshConnectionAddresses();
+        return true;
+    }
+
+    bool DisconnectEffect(int target_lane, int target_slot) {
+        if (!ValidEffectAddress(target_lane, target_slot)) return false;
+        lanes[target_lane].input_sources[target_slot] = nullptr;
+        lanes[target_lane].input_source_lanes[target_slot] = -1;
+        lanes[target_lane].input_source_slots[target_slot] = -1;
+        return true;
+    }
+
+    void RefreshConnectionAddresses() {
+        for (int target_lane = 0; target_lane < MAX_LANES; target_lane++) {
+            Lane& lane = lanes[target_lane];
+            for (int target_slot = 0; target_slot < lane.count; target_slot++) {
+                Effect* source = lane.input_sources[target_slot];
+                if (!source) {
+                    lane.input_source_lanes[target_slot] = -1;
+                    lane.input_source_slots[target_slot] = -1;
+                    continue;
+                }
+                bool found = false;
+                for (int source_lane = 0; source_lane < MAX_LANES && !found; source_lane++) {
+                    for (int source_slot = 0; source_slot < lanes[source_lane].count; source_slot++) {
+                        if (lanes[source_lane].slots[source_slot] != source) continue;
+                        if (!FeedsForward(source_lane, source_slot, target_lane, target_slot)) {
+                            lane.input_sources[target_slot] = nullptr;
+                            lane.input_source_lanes[target_slot] = -1;
+                            lane.input_source_slots[target_slot] = -1;
+                        } else {
+                            lane.input_source_lanes[target_slot] = source_lane;
+                            lane.input_source_slots[target_slot] = source_slot;
+                        }
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    lane.input_sources[target_slot] = nullptr;
+                    lane.input_source_lanes[target_slot] = -1;
+                    lane.input_source_slots[target_slot] = -1;
+                }
+            }
+        }
     }
 
     Lane lanes[MAX_LANES];
 
 private:
+    bool ValidEffectAddress(int lane, int slot) const {
+        return lane >= 0 && lane < MAX_LANES && slot >= 0 && slot < lanes[lane].count;
+    }
+
+    static bool FeedsForward(int source_lane, int source_slot, int target_lane, int target_slot) {
+        return source_lane < target_lane || (source_lane == target_lane && source_slot < target_slot);
+    }
+
+    float ProcessRange(int lane_index, int first, int end, float input,
+                       float (&effect_outputs)[MAX_LANES][MAX_SLOTS]) {
+        Lane& lane = lanes[lane_index];
+        float signal = input;
+        for (int slot = first; slot < end; slot++) {
+            // Connections are restricted to earlier lane/slot positions, so a
+            // patched source has already written its output for this sample.
+            const int source_lane = lane.input_source_lanes[slot];
+            const int source_slot = lane.input_source_slots[slot];
+            if (source_lane >= 0 && source_lane < MAX_LANES
+                && source_slot >= 0 && source_slot < MAX_SLOTS) {
+                signal = effect_outputs[source_lane][source_slot];
+            }
+            signal = lane.slots[slot]->Tick(signal);
+            effect_outputs[lane_index][slot] = signal;
+        }
+        return end > first ? signal : input;
+    }
+
+    static void AccumulateOutput(float signal, OutputDest destination, float& out1, float& out2) {
+        switch (destination) {
+            case OutputDest::Out_1: out1 += signal; break;
+            case OutputDest::Out_2: out2 += signal; break;
+            case OutputDest::Out_Both: out1 += signal; out2 += signal; break;
+            case OutputDest::Out_None: break;
+        }
+    }
+
+    bool IsUsedAsInput(int lane_idx) const {
+        const InputSource source = static_cast<InputSource>(
+            static_cast<int>(InputSource::Lane_0) + lane_idx);
+        for (int consumer = 0; consumer < MAX_LANES; consumer++) {
+            // A split Path B receives its paired Path A signal, so its stored
+            // standalone input route is dormant until the pair is unsplit.
+            if ((consumer % 2) == 1 && lanes[consumer - 1].split_slot >= 0) continue;
+            if (lanes[consumer].input == source) return true;
+        }
+        return false;
+    }
+
     float ResolveInput(int lane_idx, float in1, float in2) {
         switch (lanes[lane_idx].input) {
+            case InputSource::In_None: return 0.0f;
             case InputSource::In_1:   return in1;
             case InputSource::In_2:   return in2;
             case InputSource::In_Mix: return (in1 + in2) * 0.5f;

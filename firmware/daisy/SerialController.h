@@ -33,6 +33,10 @@
 //   bypass <lane> <slot> <0|1>               → enable/disable effect
 //   clear <lane>                             → remove all effects
 //   route <lane> <input> <output>            → set lane I/O
+//   split <lane> <slot>                      → split Path A into its paired Path B
+//   unsplit <lane>                            → remove the paired split
+//   connect <sl> <ss> <tl> <ts>              → patch one effect output to a later input
+//   disconnect <lane> <slot>                 → restore an effect's serial input
 //   level <lane> <value>                     → set lane level
 //   params <lane> <slot>                     → list effect's param names
 //   telemetry <lane> <slot>                  → read effect live telemetry
@@ -47,7 +51,7 @@
 //   setpin <pin> <0|1>                       → set GPIO pin high/low
 //
 // Effect names are provided dynamically by EffectRegistry through the info command.
-// Input names:  in1, in2, mix, lane0, lane1, lane2, lane3
+// Input names:  none, in1, in2, mix, lane0, lane1, lane2, lane3
 // Output names: out1, out2, both, none
 //
 // =============================================================================
@@ -309,7 +313,12 @@ private:
         else if (strcmp(tokens[0], "bypass") == 0) CmdBypass(tokens, n);
         else if (strcmp(tokens[0], "clear") == 0)  CmdClear(tokens, n);
         else if (strcmp(tokens[0], "route") == 0)  CmdRoute(tokens, n);
-        else if (strcmp(tokens[0], "level") == 0)  CmdLevel(tokens, n);        else if (strcmp(tokens[0], "params") == 0) CmdParams(tokens, n);
+        else if (strcmp(tokens[0], "split") == 0)  CmdSplit(tokens, n);
+        else if (strcmp(tokens[0], "unsplit") == 0) CmdUnsplit(tokens, n);
+        else if (strcmp(tokens[0], "connect") == 0) CmdConnect(tokens, n);
+        else if (strcmp(tokens[0], "disconnect") == 0) CmdDisconnect(tokens, n);
+        else if (strcmp(tokens[0], "level") == 0)  CmdLevel(tokens, n);
+        else if (strcmp(tokens[0], "params") == 0) CmdParams(tokens, n);
         else if (strcmp(tokens[0], "telemetry") == 0) CmdTelemetry(tokens, n);
         else if (strcmp(tokens[0], "status") == 0) CmdStatus(tokens, n);
         else if (strcmp(tokens[0], "info") == 0)   CmdInfo();
@@ -385,6 +394,7 @@ private:
         {
             daisy::ScopedIrqBlocker block;
             router_->lanes[lane].Insert(slot, fx);
+            router_->RefreshConnectionAddresses();
         }
         Reply("OK inserted %s at lane %d slot %d\n", t[3], lane, slot);
     }
@@ -402,6 +412,7 @@ private:
             daisy::ScopedIrqBlocker block;
             removed = router_->lanes[lane].slots[slot];
             router_->lanes[lane].Remove(slot);
+            router_->RefreshConnectionAddresses();
         }
         delete removed;
         Reply("OK removed lane %d slot %d\n", lane, slot);
@@ -419,6 +430,7 @@ private:
         {
             daisy::ScopedIrqBlocker block;
             router_->lanes[lane].Swap(a, b);
+            router_->RefreshConnectionAddresses();
         }
         Reply("OK swapped lane %d slots %d <-> %d\n", lane, a, b);
     }
@@ -615,6 +627,7 @@ private:
                 removed[i] = router_->lanes[lane].slots[i];
             }
             router_->lanes[lane].Clear();
+            router_->RefreshConnectionAddresses();
         }
         for (int i = 0; i < removed_count; i++) delete removed[i];
         Reply("OK cleared lane %d\n", lane);
@@ -626,12 +639,95 @@ private:
         int lane = atoi(t[1]);
         if (!ValidLane(lane)) return;
 
+        InputSource input;
+        OutputDest output;
+        if (!ParseInput(t[2], input)) {
+            Reply("ERR invalid input source: %s\n", t[2]);
+            return;
+        }
+        if (!Router::InputFeedsEarlierLane(lane, input)) {
+            Reply("ERR lane inputs must come from an earlier lane\n");
+            return;
+        }
+        if (!ParseOutput(t[3], output)) {
+            Reply("ERR invalid output destination: %s\n", t[3]);
+            return;
+        }
+
         {
             daisy::ScopedIrqBlocker block;
-            router_->lanes[lane].input  = ParseInput(t[2]);
-            router_->lanes[lane].output = ParseOutput(t[3]);
+            router_->lanes[lane].input = input;
+            router_->lanes[lane].output = output;
         }
         Reply("OK route lane %d: %s -> %s\n", lane, t[2], t[3]);
+    }
+
+    // ─── split <even-lane> <slot> / unsplit <even-lane> ─────────────────────
+    void CmdSplit(char** t, int n) {
+        if (n < 3) { Reply("ERR usage: split <lane> <slot>\n"); return; }
+        const int lane = atoi(t[1]);
+        if (!ValidLane(lane)) return;
+        if ((lane % 2) != 0 || lane + 1 >= Router::MAX_LANES) {
+            Reply("ERR split must start on lane 0 or lane 2\n");
+            return;
+        }
+        const int slot = atoi(t[2]);
+        if (slot < 0 || slot > router_->lanes[lane].count) {
+            Reply("ERR split slot must be between 0 and %d\n", router_->lanes[lane].count);
+            return;
+        }
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].split_slot = slot;
+        }
+        Reply("OK split lanes %d/%d after slot %d\n", lane, lane + 1, slot);
+    }
+
+    void CmdUnsplit(char** t, int n) {
+        if (n < 2) { Reply("ERR usage: unsplit <lane>\n"); return; }
+        const int lane = atoi(t[1]);
+        if (!ValidLane(lane)) return;
+        if ((lane % 2) != 0 || lane + 1 >= Router::MAX_LANES) {
+            Reply("ERR split must start on lane 0 or lane 2\n");
+            return;
+        }
+        {
+            daisy::ScopedIrqBlocker block;
+            router_->lanes[lane].split_slot = -1;
+        }
+        Reply("OK unsplit lanes %d/%d\n", lane, lane + 1);
+    }
+
+    // ─── connect <source_lane> <source_slot> <target_lane> <target_slot> ────
+    void CmdConnect(char** t, int n) {
+        if (n < 5) { Reply("ERR usage: connect <source_lane> <source_slot> <target_lane> <target_slot>\n"); return; }
+        const int source_lane = atoi(t[1]);
+        const int source_slot = atoi(t[2]);
+        const int target_lane = atoi(t[3]);
+        const int target_slot = atoi(t[4]);
+        if (!ValidLane(source_lane) || !ValidLane(target_lane)) return;
+        if (!ValidSlot(source_lane, source_slot) || !ValidSlot(target_lane, target_slot)) return;
+        bool connected = false;
+        {
+            daisy::ScopedIrqBlocker block;
+            connected = router_->ConnectEffects(source_lane, source_slot, target_lane, target_slot);
+        }
+        if (!connected) { Reply("ERR connections must flow from an earlier effect to a later effect\n"); return; }
+        Reply("OK connected %d:%d -> %d:%d\n", source_lane, source_slot, target_lane, target_slot);
+    }
+
+    // ─── disconnect <target_lane> <target_slot> ─────────────────────────────
+    void CmdDisconnect(char** t, int n) {
+        if (n < 3) { Reply("ERR usage: disconnect <target_lane> <target_slot>\n"); return; }
+        const int lane = atoi(t[1]);
+        const int slot = atoi(t[2]);
+        if (!ValidLane(lane)) return;
+        if (!ValidSlot(lane, slot)) return;
+        {
+            daisy::ScopedIrqBlocker block;
+            if (!router_->DisconnectEffect(lane, slot)) return;
+        }
+        Reply("OK disconnected input %d:%d\n", lane, slot);
     }
 
     // ─── level <lane> <value> ────────────────────────────────────────────────
@@ -672,19 +768,21 @@ private:
         int pos = 0;
         auto& lane = router_->lanes[lane_index];
         Append(json_buf_, JSON_BUF_LEN, pos,
-               "{\"lane\":%d,\"active\":%s,\"input\":\"%s\",\"output\":\"%s\",\"level\":",
+               "{\"lane\":%d,\"active\":%s,\"input\":\"%s\",\"output\":\"%s\",\"split_slot\":%d,\"level\":",
                lane_index,
                lane.active ? "true" : "false",
                InputName(lane.input),
-               OutputName(lane.output));
+               OutputName(lane.output),
+               lane.split_slot);
         AppendFloat(json_buf_, JSON_BUF_LEN, pos, lane.level, 4);
         Append(json_buf_, JSON_BUF_LEN, pos, ",\"effects\":[");
         for (int slot = 0; slot < lane.count; slot++) {
             Effect* fx = lane.slots[slot];
             if (slot > 0) Append(json_buf_, JSON_BUF_LEN, pos, ",");
             Append(json_buf_, JSON_BUF_LEN, pos,
-                   "{\"slot\":%d,\"name\":\"%s\",\"enabled\":%s}",
-                   slot, fx->GetName(), fx->IsEnabled() ? "true" : "false");
+                   "{\"slot\":%d,\"name\":\"%s\",\"enabled\":%s,\"input_from_lane\":%d,\"input_from_slot\":%d}",
+                   slot, fx->GetName(), fx->IsEnabled() ? "true" : "false",
+                   lane.input_source_lanes[slot], lane.input_source_slots[slot]);
         }
         Append(json_buf_, JSON_BUF_LEN, pos, "]}\n");
         SendBuffer(json_buf_, pos);
@@ -695,8 +793,10 @@ private:
         Effect* fx = router_->lanes[lane_index].slots[slot_index];
         int pos = 0;
         Append(json_buf_, JSON_BUF_LEN, pos,
-               "{\"lane\":%d,\"slot\":%d,\"name\":\"%s\",\"enabled\":%s,\"params\":{",
-               lane_index, slot_index, fx->GetName(), fx->IsEnabled() ? "true" : "false");
+               "{\"lane\":%d,\"slot\":%d,\"name\":\"%s\",\"enabled\":%s,\"input_from_lane\":%d,\"input_from_slot\":%d,\"params\":{",
+               lane_index, slot_index, fx->GetName(), fx->IsEnabled() ? "true" : "false",
+               router_->lanes[lane_index].input_source_lanes[slot_index],
+               router_->lanes[lane_index].input_source_slots[slot_index]);
         EmitParams(json_buf_, JSON_BUF_LEN, pos, fx);
          Append(json_buf_, JSON_BUF_LEN, pos, "},\"param_info\":{");
          EmitParamInfo(json_buf_, JSON_BUF_LEN, pos, fx);
@@ -787,11 +887,11 @@ private:
          }
          Append(json_buf_, JSON_BUF_LEN, pos, "],");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"inputs\":[\"in1\",\"in2\",\"mix\",\"lane0\",\"lane1\",\"lane2\",\"lane3\"],");
+             "\"inputs\":[\"none\",\"in1\",\"in2\",\"mix\",\"lane0\",\"lane1\",\"lane2\",\"lane3\"],");
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"outputs\":[\"out1\",\"out2\",\"both\",\"none\"],");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"clear\",\"route\",\"level\",\"params\",");
+             "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"clear\",\"route\",\"split\",\"unsplit\",\"connect\",\"disconnect\",\"level\",\"params\",");
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"looper\",\"looper status\",\"looper trigger\",\"looper clear\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);
@@ -964,27 +1064,31 @@ private:
     }
 
     // ─── Parsers ─────────────────────────────────────────────────────────────
-    InputSource ParseInput(const char* s) {
-        if (strcmp(s, "in1") == 0)   return InputSource::In_1;
-        if (strcmp(s, "in2") == 0)   return InputSource::In_2;
-        if (strcmp(s, "mix") == 0)   return InputSource::In_Mix;
-        if (strcmp(s, "lane0") == 0) return InputSource::Lane_0;
-        if (strcmp(s, "lane1") == 0) return InputSource::Lane_1;
-        if (strcmp(s, "lane2") == 0) return InputSource::Lane_2;
-        if (strcmp(s, "lane3") == 0) return InputSource::Lane_3;
-        return InputSource::In_1;
+    bool ParseInput(const char* s, InputSource& source) {
+        if (strcmp(s, "none") == 0)  source = InputSource::In_None;
+        else if (strcmp(s, "in1") == 0) source = InputSource::In_1;
+        else if (strcmp(s, "in2") == 0) source = InputSource::In_2;
+        else if (strcmp(s, "mix") == 0) source = InputSource::In_Mix;
+        else if (strcmp(s, "lane0") == 0) source = InputSource::Lane_0;
+        else if (strcmp(s, "lane1") == 0) source = InputSource::Lane_1;
+        else if (strcmp(s, "lane2") == 0) source = InputSource::Lane_2;
+        else if (strcmp(s, "lane3") == 0) source = InputSource::Lane_3;
+        else return false;
+        return true;
     }
 
-    OutputDest ParseOutput(const char* s) {
-        if (strcmp(s, "out1") == 0) return OutputDest::Out_1;
-        if (strcmp(s, "out2") == 0) return OutputDest::Out_2;
-        if (strcmp(s, "both") == 0) return OutputDest::Out_Both;
-        if (strcmp(s, "none") == 0) return OutputDest::Out_None;
-        return OutputDest::Out_Both;
+    bool ParseOutput(const char* s, OutputDest& destination) {
+        if (strcmp(s, "out1") == 0) destination = OutputDest::Out_1;
+        else if (strcmp(s, "out2") == 0) destination = OutputDest::Out_2;
+        else if (strcmp(s, "both") == 0) destination = OutputDest::Out_Both;
+        else if (strcmp(s, "none") == 0) destination = OutputDest::Out_None;
+        else return false;
+        return true;
     }
 
     const char* InputName(InputSource s) {
         switch (s) {
+            case InputSource::In_None: return "none";
             case InputSource::In_1:   return "in1";
             case InputSource::In_2:   return "in2";
             case InputSource::In_Mix: return "mix";
