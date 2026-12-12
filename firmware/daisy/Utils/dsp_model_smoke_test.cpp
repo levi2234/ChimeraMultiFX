@@ -1752,6 +1752,148 @@ void CheckUnivibe() {
 	delete registered;
 }
 
+bool ParamNameIsListed(const char* list, const char* name) {
+	if (list == nullptr || name == nullptr) return false;
+	const size_t name_length = strlen(name);
+	const char* token = list;
+	while (*token != '\0') {
+		const char* end = strchr(token, ',');
+		const size_t token_length = end ? static_cast<size_t>(end - token) : strlen(token);
+		if (token_length == name_length && strncmp(token, name, name_length) == 0) return true;
+		if (!end) break;
+		token = end + 1;
+	}
+	return false;
+}
+
+int ParamListCount(const char* list) {
+	if (list == nullptr || list[0] == '\0') return 0;
+	int count = 1;
+	for (const char* cursor = list; *cursor != '\0'; ++cursor) {
+		if (*cursor == ',') ++count;
+	}
+	return count;
+}
+
+void CheckEffectRegistryContractsAndStability() {
+	const int effect_count = EffectRegistry::Count();
+	assert(effect_count > 0);
+	const float sample_rates[] = {44100.0f, 48000.0f};
+	const float stress_inputs[] = {0.0f, 0.25f, -0.25f, 1.0f, -1.0f, 8.0f, -8.0f};
+
+	for (int index = 0; index < effect_count; ++index) {
+		const char* registry_name = EffectRegistry::NameAt(index);
+		assert(registry_name != nullptr && registry_name[0] != '\0');
+		for (int prior = 0; prior < index; ++prior) {
+			assert(strcmp(registry_name, EffectRegistry::NameAt(prior)) != 0);
+		}
+
+		Effect* effect = EffectRegistry::Create(registry_name, 48000.0f);
+		assert(effect != nullptr);
+		assert(effect->GetName() != nullptr && effect->GetName()[0] != '\0');
+		assert(effect->GetCategory() == EffectRegistry::CategoryAt(index));
+		effect->SetEnabled(false);
+		assert(effect->Tick(0.173f) == 0.173f);
+		effect->SetEnabled(true);
+
+		const int parameter_count = effect->GetParamCount();
+		assert(parameter_count >= 0 && parameter_count <= 32);
+		assert(ParamListCount(effect->GetParamList()) == parameter_count);
+		for (int parameter_index = 0; parameter_index < parameter_count; ++parameter_index) {
+			EffectParamInfo info = {};
+			assert(effect->GetParamInfo(parameter_index, info));
+			assert(info.name != nullptr && info.name[0] != '\0');
+			assert(info.label != nullptr && info.label[0] != '\0');
+			assert(info.unit != nullptr && info.kind != nullptr && info.scale != nullptr);
+			assert(std::isfinite(info.min) && std::isfinite(info.max));
+			assert(std::isfinite(info.default_value) && std::isfinite(info.step));
+			assert(info.min <= info.default_value && info.default_value <= info.max);
+			assert(info.min <= info.max && info.step >= 0.0f);
+			assert(ParamNameIsListed(effect->GetParamList(), info.name));
+			if (strcmp(info.kind, "enum") == 0) {
+				assert(info.options != nullptr && info.options[0] != '\0');
+			}
+			for (int prior = 0; prior < parameter_index; ++prior) {
+				EffectParamInfo prior_info = {};
+				assert(effect->GetParamInfo(prior, prior_info));
+				assert(strcmp(info.name, prior_info.name) != 0);
+			}
+
+			if (strcmp(info.kind, "bool") == 0) {
+				effect->SetBoolParam(info.name, false);
+				assert(!effect->GetBoolParam(info.name));
+				effect->SetBoolParam(info.name, true);
+				assert(effect->GetBoolParam(info.name));
+				effect->SetBoolParam(info.name, info.default_value >= 0.5f);
+			} else {
+				const float margin = fmaxf(1.0f, info.max - info.min);
+				effect->SetParam(info.name, info.min - margin);
+				float value = effect->GetParam(info.name);
+				assert(std::isfinite(value) && value >= info.min - 0.0001f && value <= info.max + 0.0001f);
+				effect->SetParam(info.name, info.max + margin);
+				value = effect->GetParam(info.name);
+				assert(std::isfinite(value) && value >= info.min - 0.0001f && value <= info.max + 0.0001f);
+				effect->SetParam(info.name, info.default_value);
+				value = effect->GetParam(info.name);
+				assert(std::isfinite(value) && value >= info.min - 0.0001f && value <= info.max + 0.0001f);
+				assert(fabsf(value - info.default_value) <= fmaxf(0.0001f, info.step * 0.51f));
+			}
+		}
+
+		for (float sample_rate : sample_rates) {
+			float first_pass[256] = {};
+			for (int pass = 0; pass < 2; ++pass) {
+				effect->Init(sample_rate);
+				for (int parameter_index = 0; parameter_index < parameter_count; ++parameter_index) {
+					EffectParamInfo info = {};
+					assert(effect->GetParamInfo(parameter_index, info));
+					if (strcmp(info.kind, "bool") == 0) {
+						effect->SetBoolParam(info.name, info.default_value >= 0.5f);
+					} else {
+						effect->SetParam(info.name, info.default_value);
+					}
+				}
+				for (int sample = 0; sample < 256; ++sample) {
+					const float input = 0.2f * sinf(2.0f * PI * 220.0f * sample / sample_rate);
+					const float output = effect->Process(input);
+					assert(std::isfinite(output));
+					if (pass == 0) first_pass[sample] = output;
+					else assert(fabsf(output - first_pass[sample]) < 0.000001f);
+				}
+			}
+
+			effect->Init(sample_rate);
+			for (int sample = 0; sample < 8192; ++sample) {
+				if (sample == 2048 || sample == 6144) {
+					const bool use_maximums = sample == 2048;
+					for (int parameter_index = 0; parameter_index < parameter_count; ++parameter_index) {
+						EffectParamInfo info = {};
+						assert(effect->GetParamInfo(parameter_index, info));
+						if (strcmp(info.kind, "bool") == 0) {
+							effect->SetBoolParam(info.name, use_maximums);
+						} else {
+							effect->SetParam(info.name, use_maximums ? info.max : info.min);
+						}
+					}
+				}
+
+				const int phase = sample % 2048;
+				float input = 0.0f;
+				if (phase >= 512 && phase < 1024) input = 0.25f;
+				else if (phase >= 1024 && phase < 1536) input = 0.25f * sinf(2.0f * PI * 220.0f * sample / sample_rate);
+				else if (phase >= 1536 && sample % 32 == 0) input = stress_inputs[(sample / 32) % (sizeof(stress_inputs) / sizeof(stress_inputs[0]))];
+
+				const float output = effect->Process(input);
+				assert(std::isfinite(output));
+				assert(fabsf(output) < 10000.0f);
+			}
+		}
+
+		std::printf("Registry contract and stress passed: %s (%d parameters)\n", registry_name, parameter_count);
+		delete effect;
+	}
+}
+
 int main() {
 	CheckTempoClock();
 	CheckKillSwitch();
@@ -1801,6 +1943,7 @@ int main() {
 	assert(carbon_repeat_peak < dd3_repeat_peak * 0.75f);
 	CheckOctaver();
 	CheckUnivibe();
+	CheckEffectRegistryContractsAndStability();
 
 	std::puts("DSP model smoke tests passed");
 	return 0;

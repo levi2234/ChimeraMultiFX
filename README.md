@@ -23,6 +23,11 @@ ChimeraMultiFX is a dual-MCU effects pedal platform. The Daisy Seed handles audi
 - ESP32: build and upload from PlatformIO with the commands in [firmware/esp32/README.md](firmware/esp32/README.md).
 - Frontend UI: build the web assets and upload them to the ESP32 filesystem using the steps in [frontend/README.md](frontend/README.md).
 
+## Adding pedal models
+
+- Use the [pedal coverage roadmap](docs/pedal-coverage-roadmap.md) to choose a model that adds a distinct sound or behavior.
+- Follow the [pedal validation pipeline](docs/pedal-validation-pipeline.md) and the `daisy-pedal-designer` skill. Run `python firmware/daisy/Utils/run_pedal_validation.py` for the host DSP suite and a clean Daisy firmware build.
+
 ## Notes
 
 - The ESP32 serves the built frontend from its LittleFS data partition.

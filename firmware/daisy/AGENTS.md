@@ -152,11 +152,16 @@ Optional but expected for serial/UI integration:
 When adding a new effect:
 
 1. Add the header under the appropriate `include/effects/<category>/` folder.
-2. Include it in `SerialController.h`.
-3. Add a name mapping to `CreateFromName()`.
-4. Add the name to the `info` command effect list.
-5. Implement useful parameter metadata so host tools can build controls.
-6. Build with `make clean; make`.
+2. Include it and add one descriptor to `include/core/EffectRegistry.h`. The
+   serial `add`, `insert`, and `info` paths use this registry; do not add a
+   second effect map to `SerialController.h`.
+3. Implement useful parameter metadata so host tools can build controls.
+4. Add a design record under `analysis/effects/<effect-slug>/` and focused
+   signal-character tests in `Utils/dsp_model_smoke_test.cpp`.
+5. Add the UI label, icon, color, category, and subcategory in
+   `frontend/src/effects.js` so the effect is discoverable in the drawer.
+6. Run `python firmware/daisy/Utils/run_pedal_validation.py` from the
+   repository root for the host DSP suite and a clean Daisy firmware build.
 
 ## Build And Flash
 
