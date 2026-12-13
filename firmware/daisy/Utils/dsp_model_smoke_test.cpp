@@ -1,4 +1,9 @@
 #include "../include/effects/distortion/TubeScreamer.h"
+#include "../include/effects/distortion/MXRMicroAmp.h"
+#include "../include/effects/distortion/XoticEPBooster.h"
+#include "../include/effects/distortion/KeeleyKatana.h"
+#include "../include/effects/distortion/DallasRangemaster.h"
+#include "../include/effects/distortion/TCSparkBooster.h"
 #include "../include/effects/distortion/KlonCentaur.h"
 #include "../include/effects/distortion/BigMuffPi.h"
 #include "../include/effects/distortion/FulltoneOCD.h"
@@ -2044,6 +2049,170 @@ void CheckBossMT2() {
 	delete registered;
 }
 
+template <typename EffectType, typename Configure>
+float MeasureBoostPedalTone(float frequency, float amplitude, Configure configure) {
+    EffectType effect;
+    effect.Init(SAMPLE_RATE);
+    configure(effect);
+    constexpr int warmup = 12000;
+    constexpr int measured = 24000;
+    double energy = 0.0;
+    for (int sample = 0; sample < warmup + measured; ++sample) {
+        const float input = amplitude * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+        const float output = effect.Process(input);
+        assert(std::isfinite(output));
+        if (sample >= warmup) energy += output * output;
+    }
+    return sqrtf(static_cast<float>(energy / measured));
+}
+
+template <typename EffectType, typename Configure>
+float MeasureBoostPedalTHD(float frequency, float amplitude, Configure configure) {
+    EffectType effect;
+    effect.Init(SAMPLE_RATE);
+    configure(effect);
+    constexpr int warmup = 4096;
+    constexpr int measured = 16384;
+    double energy = 0.0, cosine = 0.0, sine = 0.0;
+    for (int sample = 0; sample < warmup + measured; ++sample) {
+        const float input = amplitude * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+        const float output = effect.Process(input);
+        assert(std::isfinite(output));
+        if (sample < warmup) continue;
+        const int offset = sample - warmup;
+        energy += output * output;
+        cosine += output * cosf(2.0f * PI * frequency * offset / SAMPLE_RATE);
+        sine += output * sinf(2.0f * PI * frequency * offset / SAMPLE_RATE);
+    }
+    const float rms = sqrtf(static_cast<float>(energy / measured));
+    const float fundamental = sqrtf(2.0f) * hypotf(static_cast<float>(cosine), static_cast<float>(sine)) / measured;
+    return fundamental > 0.0f ? sqrtf(fmaxf(0.0f, rms * rms - fundamental * fundamental)) / fundamental : 0.0f;
+}
+
+template <typename EffectType>
+void CheckSilentInputIsQuiet() {
+    EffectType effect;
+    effect.Init(SAMPLE_RATE);
+    for (int sample = 0; sample < 48000; ++sample) {
+        const float output = effect.Process(0.0f);
+        assert(std::isfinite(output));
+        assert(fabsf(output) < 1.0e-9f);
+    }
+}
+
+void CheckBoostPedals() {
+    MXRMicroAmp micro;
+    micro.Init(SAMPLE_RATE);
+    CheckMetadataAndBypass(micro);
+    assert(strcmp(micro.GetName(), "mxr_micro_amp") == 0);
+    assert(strcmp(micro.GetParamList(), "gain") == 0);
+    micro.SetParam("gain", 30.0f);
+    assert(fabsf(micro.GetParam("gain") - 26.0f) < 0.0001f);
+    micro.SetParam("gain", std::numeric_limits<float>::quiet_NaN());
+    assert(fabsf(micro.GetParam("gain") - 26.0f) < 0.0001f);
+    const float micro_min = MeasureBoostPedalTone<MXRMicroAmp>(440.0f, 0.002f,
+        [](MXRMicroAmp& effect) { effect.SetParam("gain", 0.0f); });
+    const float micro_max = MeasureBoostPedalTone<MXRMicroAmp>(440.0f, 0.002f,
+        [](MXRMicroAmp& effect) { effect.SetParam("gain", 26.0f); });
+    const float micro_low = MeasureBoostPedalTone<MXRMicroAmp>(110.0f, 0.002f,
+        [](MXRMicroAmp& effect) { effect.SetParam("gain", 0.0f); });
+    const float micro_high = MeasureBoostPedalTone<MXRMicroAmp>(4000.0f, 0.002f,
+        [](MXRMicroAmp& effect) { effect.SetParam("gain", 0.0f); });
+    assert(micro_max > micro_min * 15.0f);
+    assert(micro_high > micro_low * 0.98f && micro_high < micro_low * 1.02f);
+    CheckSilentInputIsQuiet<MXRMicroAmp>();
+
+    XoticEPBooster ep;
+    ep.Init(SAMPLE_RATE);
+    CheckMetadataAndBypass(ep);
+    assert(strcmp(ep.GetName(), "xotic_ep_booster") == 0);
+    assert(strcmp(ep.GetParamList(), "volume,boost,bright") == 0);
+    const float ep_min = MeasureBoostPedalTone<XoticEPBooster>(440.0f, 0.0015f,
+        [](XoticEPBooster& effect) { effect.SetParam("volume", 0.0f); });
+    const float ep_max = MeasureBoostPedalTone<XoticEPBooster>(440.0f, 0.0015f,
+        [](XoticEPBooster& effect) { effect.SetParam("volume", 20.0f); });
+    const float ep_boost_off = MeasureBoostPedalTone<XoticEPBooster>(440.0f, 0.0015f,
+        [](XoticEPBooster& effect) { effect.SetParam("volume", 0.0f); });
+    const float ep_boost_on = MeasureBoostPedalTone<XoticEPBooster>(440.0f, 0.0015f,
+        [](XoticEPBooster& effect) { effect.SetParam("volume", 0.0f); effect.SetParam("boost", 1.0f); });
+    const float ep_bright_off = MeasureBoostPedalTone<XoticEPBooster>(5000.0f, 0.002f,
+        [](XoticEPBooster& effect) { effect.SetParam("volume", 0.0f); });
+    const float ep_bright_on = MeasureBoostPedalTone<XoticEPBooster>(5000.0f, 0.002f,
+        [](XoticEPBooster& effect) { effect.SetParam("volume", 0.0f); effect.SetParam("bright", 1.0f); });
+    assert(ep_max > ep_min * 8.0f);
+    assert(ep_boost_on > ep_boost_off * 1.35f);
+    assert(ep_bright_on > ep_bright_off * 1.10f);
+    CheckSilentInputIsQuiet<XoticEPBooster>();
+
+    KeeleyKatana katana;
+    katana.Init(SAMPLE_RATE);
+    CheckMetadataAndBypass(katana);
+    assert(strcmp(katana.GetName(), "keeley_katana") == 0);
+    assert(strcmp(katana.GetParamList(), "volume,mode") == 0);
+    const float katana_min = MeasureBoostPedalTone<KeeleyKatana>(440.0f, 0.001f,
+        [](KeeleyKatana& effect) { effect.SetParam("volume", 0.0f); });
+    const float katana_max = MeasureBoostPedalTone<KeeleyKatana>(440.0f, 0.001f,
+        [](KeeleyKatana& effect) { effect.SetParam("volume", 35.0f); });
+    const float katana_clean_thd = MeasureBoostPedalTHD<KeeleyKatana>(440.0f, 0.60f,
+        [](KeeleyKatana& effect) { effect.SetParam("volume", 12.0f); });
+    const float katana_boost_thd = MeasureBoostPedalTHD<KeeleyKatana>(440.0f, 0.60f,
+        [](KeeleyKatana& effect) { effect.SetParam("volume", 12.0f); effect.SetParam("mode", 1.0f); });
+    assert(katana_max > katana_min * 35.0f);
+    assert(katana_boost_thd > katana_clean_thd + 0.01f);
+    CheckSilentInputIsQuiet<KeeleyKatana>();
+
+    DallasRangemaster rangemaster;
+    rangemaster.Init(SAMPLE_RATE);
+    CheckMetadataAndBypass(rangemaster);
+    assert(strcmp(rangemaster.GetName(), "dallas_rangemaster") == 0);
+    assert(strcmp(rangemaster.GetParamList(), "boost") == 0);
+    const float range_low = MeasureBoostPedalTone<DallasRangemaster>(220.0f, 0.001f,
+        [](DallasRangemaster& effect) { effect.SetParam("boost", 0.0f); });
+    const float range_high = MeasureBoostPedalTone<DallasRangemaster>(3500.0f, 0.001f,
+        [](DallasRangemaster& effect) { effect.SetParam("boost", 0.0f); });
+    const float range_min_boost = MeasureBoostPedalTone<DallasRangemaster>(3500.0f, 0.001f,
+        [](DallasRangemaster& effect) { effect.SetParam("boost", 0.0f); });
+    const float range_max_boost = MeasureBoostPedalTone<DallasRangemaster>(3500.0f, 0.001f,
+        [](DallasRangemaster& effect) { effect.SetParam("boost", 1.0f); });
+    assert(range_high > range_low * 5.0f);
+    assert(range_max_boost > range_min_boost * 20.0f);
+    CheckSilentInputIsQuiet<DallasRangemaster>();
+
+    TCSparkBooster spark;
+    spark.Init(SAMPLE_RATE);
+    CheckMetadataAndBypass(spark);
+    assert(strcmp(spark.GetName(), "tc_spark_booster") == 0);
+    assert(strcmp(spark.GetParamList(), "gain,level,bass,treble,mode") == 0);
+    const float spark_low_cut = MeasureBoostPedalTone<TCSparkBooster>(100.0f, 0.01f,
+        [](TCSparkBooster& effect) { effect.SetParam("gain", 0.0f); effect.SetParam("bass", 0.0f); });
+    const float spark_low_boost = MeasureBoostPedalTone<TCSparkBooster>(100.0f, 0.01f,
+        [](TCSparkBooster& effect) { effect.SetParam("gain", 0.0f); effect.SetParam("bass", 1.0f); });
+    const float spark_high_cut = MeasureBoostPedalTone<TCSparkBooster>(5000.0f, 0.01f,
+        [](TCSparkBooster& effect) { effect.SetParam("gain", 0.0f); effect.SetParam("treble", 0.0f); });
+    const float spark_high_boost = MeasureBoostPedalTone<TCSparkBooster>(5000.0f, 0.01f,
+        [](TCSparkBooster& effect) { effect.SetParam("gain", 0.0f); effect.SetParam("treble", 1.0f); });
+    const float spark_clean = MeasureBoostPedalTone<TCSparkBooster>(900.0f, 0.01f,
+        [](TCSparkBooster& effect) { effect.SetParam("gain", 0.0f); effect.SetParam("mode", 0.0f); });
+    const float spark_mid = MeasureBoostPedalTone<TCSparkBooster>(900.0f, 0.01f,
+        [](TCSparkBooster& effect) { effect.SetParam("gain", 0.0f); effect.SetParam("mode", 2.0f); });
+    assert(spark_low_boost > spark_low_cut * 2.0f);
+    assert(spark_high_boost > spark_high_cut * 2.0f);
+    assert(spark_mid > spark_clean * 1.05f);
+    CheckSilentInputIsQuiet<TCSparkBooster>();
+
+    const char* ids[] = {"mxr_micro_amp", "xotic_ep_booster", "keeley_katana", "dallas_rangemaster", "tc_spark_booster"};
+    for (const char* id : ids) {
+        Effect* registered = EffectRegistry::Create(id, SAMPLE_RATE);
+        assert(registered != nullptr);
+        assert(registered->GetCategory() == EffectCategory::Distortion);
+        assert(registered->GetParamCount() > 0);
+        delete registered;
+    }
+    std::printf("Boost circuit checks: Micro Amp %.1fx gain, EP Booster %.1fx gain, Katana %.1fx gain (Clean/Boost THD %.2f/%.2f), Rangemaster %.1fx treble ratio, Spark Bass %.1fx range\n",
+        micro_max / micro_min, ep_max / ep_min, katana_max / katana_min, katana_clean_thd, katana_boost_thd,
+        range_high / range_low, spark_low_boost / spark_low_cut);
+}
+
 float MeasureUnivibeChorusSweepRange() {
 	Univibe effect;
 	effect.Init(SAMPLE_RATE);
@@ -2315,6 +2484,7 @@ int main() {
 	CheckRaingerFXReverbX();
 	CheckMXRDynaComp();
 	CheckBossMT2();
+	CheckBoostPedals();
 	CheckTopanga();
 	CheckQTron();
 	float hall_tail = CheckReverb<HallReverb>("Hall Reverb");

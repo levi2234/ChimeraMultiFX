@@ -2,6 +2,11 @@
 
 #include "Effect.h"
 #include "effects/distortion/Boost.h"
+#include "effects/distortion/MXRMicroAmp.h"
+#include "effects/distortion/XoticEPBooster.h"
+#include "effects/distortion/KeeleyKatana.h"
+#include "effects/distortion/DallasRangemaster.h"
+#include "effects/distortion/TCSparkBooster.h"
 #include "effects/distortion/TubeScreamer.h"
 #include "effects/distortion/KlonCentaur.h"
 #include "effects/distortion/BigMuffPi.h"
@@ -57,6 +62,11 @@ private:
     static const Descriptor* Descriptors(int& count) {
         static const Descriptor descriptors[] = {
             {"boost", EffectCategory::Distortion, &Instantiate<Boost>},
+            {"mxr_micro_amp", EffectCategory::Distortion, &Instantiate<MXRMicroAmp>},
+            {"xotic_ep_booster", EffectCategory::Distortion, &Instantiate<XoticEPBooster>},
+            {"keeley_katana", EffectCategory::Distortion, &Instantiate<KeeleyKatana>},
+            {"dallas_rangemaster", EffectCategory::Distortion, &Instantiate<DallasRangemaster>},
+            {"tc_spark_booster", EffectCategory::Distortion, &Instantiate<TCSparkBooster>},
             {"TubeScreamer", EffectCategory::Distortion, &Instantiate<TubeScreamer>},
             {"KlonCentaur", EffectCategory::Distortion, &Instantiate<KlonCentaur>},
             {"BigMuffPi", EffectCategory::Distortion, &Instantiate<BigMuffPi>},

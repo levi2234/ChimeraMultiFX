@@ -36,6 +36,11 @@ const EFFECT_COLORS = {
   mxr_dyna_comp: '#d96f6f',
   boss_mt2: '#70869a',
   rainger_fx_reverb_x: '#6d83a8',
+  mxr_micro_amp: '#c5a05b',
+  xotic_ep_booster: '#6b9b83',
+  keeley_katana: '#9b7eb2',
+  dallas_rangemaster: '#c27b48',
+  tc_spark_booster: '#4d9ca0',
 };
 
 const EFFECT_GLYPHS = {
@@ -76,6 +81,11 @@ const EFFECT_GLYPHS = {
   mxr_dyna_comp: '↓',
   boss_mt2: '✹',
   rainger_fx_reverb_x: '✧',
+  mxr_micro_amp: '↑',
+  xotic_ep_booster: '⌁',
+  keeley_katana: 'ϟ',
+  dallas_rangemaster: '⇡',
+  tc_spark_booster: '✦',
 };
 
 const EFFECT_LABELS = {
@@ -102,6 +112,11 @@ const EFFECT_LABELS = {
   mxr_dyna_comp: 'MXR Dyna Comp',
   boss_mt2: 'Boss MT-2 Metal Zone',
   rainger_fx_reverb_x: 'Rainger FX Reverb-X',
+  mxr_micro_amp: 'MXR Micro Amp',
+  xotic_ep_booster: 'Xotic EP Booster',
+  keeley_katana: 'Keeley Katana',
+  dallas_rangemaster: 'Dallas Rangemaster',
+  tc_spark_booster: 'TC Spark Booster',
 };
 
 const EFFECT_IDS_BY_LABEL = {
@@ -123,7 +138,7 @@ const TYPE_BY_ID = Object.fromEntries(EFFECT_TYPES.map((type) => [type.id, type]
 
 const EFFECT_SUBCATEGORIES = {
   distortion: [
-    { id: 'boost', label: 'Boost', effects: ['boost'] },
+    { id: 'boost', label: 'Boost', effects: ['boost', 'mxr_micro_amp', 'xotic_ep_booster', 'keeley_katana', 'dallas_rangemaster', 'tc_spark_booster'] },
     { id: 'overdrive', label: 'Overdrive', effects: ['TubeScreamer', 'KlonCentaur', 'FulltoneOCD', 'boss_bd2'] },
     { id: 'fuzz', label: 'Fuzz', effects: ['BigMuffPi', 'sola_sound_tone_bender_mk2', 'dallas_arbiter_fuzz_face'] },
     { id: 'distortion', label: 'Distortion', effects: ['proco_rat2', 'boss_ds1', 'boss_mt2'] },
@@ -195,6 +210,11 @@ const LEGACY_TYPE_BY_EFFECT = {
   boss_ds1: TYPE_BY_ID.distortion,
   boss_mt2: TYPE_BY_ID.distortion,
   mxr_dyna_comp: TYPE_BY_ID.dynamics,
+  mxr_micro_amp: TYPE_BY_ID.distortion,
+  xotic_ep_booster: TYPE_BY_ID.distortion,
+  keeley_katana: TYPE_BY_ID.distortion,
+  dallas_rangemaster: TYPE_BY_ID.distortion,
+  tc_spark_booster: TYPE_BY_ID.distortion,
 };
 
 export function effectColor(name) {
