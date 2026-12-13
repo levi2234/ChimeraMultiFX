@@ -455,6 +455,27 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
         }
         return;
       }
+      if (drag.type === 'effect' && !drag.dragging) {
+        const deltaX = event.clientX - drag.x;
+        const deltaY = event.clientY - drag.y;
+        if (Math.abs(deltaY) > 8 && Math.abs(deltaY) > Math.abs(deltaX) * 1.15) {
+          drag.type = 'scroll';
+          drag.lastY = event.clientY;
+          drag.node.classList.remove('is-dragging', 'is-connecting');
+          clearOver();
+          clearConnectionTargets();
+          setConnectionPreview(null);
+          root.scrollTop -= deltaY;
+          event.preventDefault();
+          return;
+        }
+      }
+      if (drag.type === 'scroll') {
+        root.scrollTop -= event.clientY - drag.lastY;
+        drag.lastY = event.clientY;
+        event.preventDefault();
+        return;
+      }
       if (!drag.dragging && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 12) {
         drag.dragging = true;
       }
@@ -506,6 +527,16 @@ export function GridSystem({ lanes, metadata, telemetry, onOpenEffect, quickEdit
         }
         drag.element.classList.remove('is-connecting');
         dragRef.current = null;
+        clearConnectionTargets();
+        setConnectionPreview(null);
+        return;
+      }
+      if (drag.type === 'scroll') {
+        drag.node.draggable = drag.wasDraggable;
+        suppressClickUntil.current = performance.now() + 400;
+        event.preventDefault();
+        dragRef.current = null;
+        clearOver();
         clearConnectionTargets();
         setConnectionPreview(null);
         return;

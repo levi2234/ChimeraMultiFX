@@ -101,6 +101,7 @@
   .tuner-controls { width: 100%; align-items: stretch; flex-direction: column; }
   .tuner-mode { width: 100%; }
   .tuner-reference { justify-items: center; }
+  .chain-scroll { touch-action: pan-x pan-y; }
 }
 
 :root[data-theme="dark"] :is(.header-status, .mode-label, .settings-action, .looper-action, .endpoint, .effect-node),
@@ -114,5 +115,69 @@
   :root[data-motion="system"] *,
   :root[data-motion="system"] *::before,
   :root[data-motion="system"] *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .looper-sheet {
+    display: flex;
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    flex-direction: column;
+    padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    overflow: hidden;
+  }
+  .looper-sheet .sheet-header { flex: 0 0 auto; margin-bottom: 6px; padding-bottom: 7px; }
+  .looper-sheet .sheet-header h2 { font-size: 1.18rem; }
+  .looper-sheet .sheet-header small { font-size: .46rem; }
+  .looper-done { min-height: 30px; padding-inline: 12px; }
+  .looper-tracks { flex: 1 1 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; height: auto; min-height: 0; }
+  .looper-track { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 5px minmax(0, 1fr); gap: 8px; min-height: 0; padding: 9px; }
+  .looper-track-heading { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 6px; }
+  .looper-track-number { width: 34px; height: 34px; font-size: 1rem; }
+  .looper-track-heading small { font-size: .44rem; }
+  .looper-track-heading strong { gap: 5px; margin-top: 3px; overflow: hidden; font-size: .58rem; text-overflow: ellipsis; white-space: nowrap; }
+  .looper-track-heading output { font-size: .78rem; }
+  .looper-timeline { grid-column: auto; height: 5px; }
+  .looper-track-actions { grid-column: auto; grid-row: auto; align-content: end; gap: 4px; }
+  .looper-track-actions button { min-height: 28px; padding-inline: 6px; font-size: .48rem; letter-spacing: .02em; }
+  .looper-track-actions .looper-transport { min-height: 36px; font-size: .62rem; }
+  .looper-transport span { margin-right: 5px; font-size: .82rem; }
+  .looper-track-actions .looper-learn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .looper-track-actions .looper-footswitch { min-height: 26px; padding-inline: 5px; font-size: .46rem; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 900px) {
+  .settings-sheet { padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .settings-sheet .sheet-header { margin-bottom: 6px; padding-bottom: 6px; }
+  .settings-sheet .sheet-header h2 { font-size: 1.08rem; }
+  .settings-sheet .sheet-header small { font-size: .45rem; }
+  .settings-done { min-height: 30px; padding-inline: 12px; }
+  .settings-workspace { grid-template-columns: 124px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .settings-sidebar { padding: 0 8px 0 0; overflow-y: auto; border-right: 1px solid var(--border); border-bottom: 0; }
+  .settings-search { width: 100%; height: 27px; margin-bottom: 5px; padding-inline: 4px; }
+  .settings-search > span { font-size: .8rem; }
+  .settings-search input { font-size: .55rem; }
+  .settings-sidebar nav { display: grid; gap: 1px; overflow: visible; }
+  .settings-sidebar nav button { display: grid; flex: initial; grid-template-columns: 16px minmax(0, 1fr); justify-items: stretch; gap: 5px; width: 100%; min-height: 30px; padding: 3px 5px; text-align: left; }
+  .settings-sidebar nav button strong { font-size: .53rem; letter-spacing: .02em; }
+  .settings-sidebar nav button.is-selected { box-shadow: inset 2px 0 var(--violet); }
+  .settings-sidebar .settings-category-icon svg { width: 13px; height: 13px; }
+  .settings-content { padding: 0 8px 6px; }
+  .settings-alert { margin-bottom: 4px; padding-block: 4px; font-size: .54rem; }
+  .settings-group { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+  .settings-group > header { min-height: 34px; margin-bottom: 2px; gap: 7px; }
+  .settings-group > header > span svg { width: 14px; height: 14px; }
+  .settings-group h3 { font-size: .61rem; }
+  .settings-group header p { margin-top: 1px; font-size: .48rem; }
+  .setting-row { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 5px; min-height: 46px; padding: 4px 0; }
+  .setting-icon { width: 17px; height: 18px; font-size: .7rem; }
+  .setting-copy { gap: 1px; }
+  .setting-copy strong { font-size: .56rem; }
+  .setting-copy span { font-size: .47rem; white-space: nowrap; }
+  .setting-value { gap: 1px; }
+  .setting-value > span { font-size: .55rem; }
+  .setting-value small { font-size: .35rem; }
+  .setting-value select, .setting-action { min-width: 70px; height: 27px; min-height: 27px; padding-inline: 5px; font-size: .48rem; }
 }
 
