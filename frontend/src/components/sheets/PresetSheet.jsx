@@ -51,17 +51,10 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
   return (
     <Sheet
       title="Preset Browser"
-      eyebrow="Chimera library · ESP32 SD"
       onClose={onClose}
       className="preset-browser"
       actions={<button type="button" class="preset-close" onClick={onClose}>Back to effects</button>}
     >
-      <div class="preset-toolbar">
-        <button type="button" class="preset-new" onClick={beginCreate} disabled={busy || !writable}>New preset</button>
-        <span>{catalog.length} preset{catalog.length === 1 ? '' : 's'}</span>
-        <button type="button" class="preset-refresh" onClick={onRefresh} disabled={busy}>Refresh</button>
-      </div>
-
       {!available && <div class="preset-unavailable" role="status"><strong>Preset storage unavailable</strong><span>{error || 'Insert a writable SD card to load and save presets.'}</span></div>}
 
       <div class="preset-browser-controls">
@@ -87,30 +80,42 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
             {(bankFilter || slotFilter) && <button type="button" class="preset-filter-clear" onClick={() => { setBankFilter(''); setSlotFilter(''); }}>Clear location</button>}
           </div>
         </details>
-        <span class="preset-result-count">{filteredPresets.length} shown</span>
+        <div class="preset-list-tools">
+          <span class="preset-result-count">
+            {filteredPresets.length === presetEntries.length
+              ? `${presetEntries.length} preset${presetEntries.length === 1 ? '' : 's'}`
+              : `${filteredPresets.length} of ${presetEntries.length}`}
+          </span>
+          <button type="button" class="preset-refresh" onClick={onRefresh} disabled={busy}>Refresh</button>
+        </div>
       </div>
 
-      {editor?.mode === 'create' && (
-        <form class="preset-create-form" onSubmit={(event) => {
-          event.preventDefault();
-          const nextName = name.trim();
-          const id = `${newBank}${newSlot}`;
-          if (!nextName) return;
-          const existing = presetsById.get(id);
-          if (existing && !confirm(`Overwrite ${id} — ${existing.name}?`)) return;
-          setEditor(null);
-          onSave(id, nextName);
-        }}>
-          <label>Bank<input type="number" min="1" max="99" value={newBank} onInput={(event) => chooseBank(event.currentTarget.value)} /></label>
-          <label>Slot<select value={newSlot} onChange={(event) => setNewSlot(event.currentTarget.value)}>{SLOT_LETTERS.map((slot) => <option value={slot} key={slot}>{slot}</option>)}</select></label>
-          <label class="preset-create-name">Name<input autoFocus maxLength="40" value={name} onInput={(event) => setName(event.currentTarget.value)} placeholder="Preset name" /></label>
-          <button type="submit" disabled={!name.trim()}>Save current</button>
-          <button type="button" onClick={() => setEditor(null)}>Cancel</button>
-        </form>
-      )}
-
       <div class="preset-list" aria-busy={busy}>
-        {presetEntries.length === 0 && available && <div class="preset-empty" role="status"><strong>No presets saved</strong><span>Use New preset to save the current effect setup.</span></div>}
+        {editor?.mode === 'create' ? (
+          <form class="preset-create-form" onSubmit={(event) => {
+            event.preventDefault();
+            const nextName = name.trim();
+            const id = `${newBank}${newSlot}`;
+            if (!nextName) return;
+            const existing = presetsById.get(id);
+            if (existing && !confirm(`Overwrite ${id} — ${existing.name}?`)) return;
+            setEditor(null);
+            onSave(id, nextName);
+          }}>
+            <label>Bank<input type="number" min="1" max="99" value={newBank} onInput={(event) => chooseBank(event.currentTarget.value)} /></label>
+            <label>Slot<select value={newSlot} onChange={(event) => setNewSlot(event.currentTarget.value)}>{SLOT_LETTERS.map((slot) => <option value={slot} key={slot}>{slot}</option>)}</select></label>
+            <label class="preset-create-name">Name<input autoFocus maxLength="40" value={name} onInput={(event) => setName(event.currentTarget.value)} placeholder="Preset name" /></label>
+            <button type="submit" disabled={!name.trim() || busy || !writable}>Save current</button>
+            <button type="button" onClick={() => setEditor(null)}>Cancel</button>
+          </form>
+        ) : (
+          <button type="button" class="preset-row preset-add-row" onClick={beginCreate} disabled={busy || !writable} aria-label="Create a new preset">
+            <strong class="preset-id" aria-hidden="true">＋</strong>
+            <span class="preset-name">New preset</span>
+            <span class="preset-add-hint">Save current setup</span>
+          </button>
+        )}
+        {presetEntries.length === 0 && available && <div class="preset-empty" role="status"><strong>No presets saved yet</strong><span>Choose the row above to save the current setup.</span></div>}
         {presetEntries.length > 0 && filteredPresets.length === 0 && <div class="preset-empty" role="status"><strong>No matching presets</strong><span>Adjust your search or bank and slot filters.</span></div>}
         {filteredPresets.map((preset) => {
           const active = activePreset?.id === preset.id;

@@ -13,9 +13,9 @@
 .sheet-header-actions { margin-left: auto; }
 .sheet-actions { display: flex; gap: 8px; }
 .sheet-actions button { min-height: 42px; padding: 0 15px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-size: .61rem; font-weight: 750; letter-spacing: .08em; }
-.sheet-actions button:hover { border-color: #aaa79f; }
+.sheet-actions button:hover { border-color: var(--line); }
 .sheet-actions .active-action { border-color: color-mix(in srgb, var(--effect-color) 55%, var(--border)); background: color-mix(in srgb, var(--effect-color) 13%, var(--surface)); }
-.sheet-actions .danger-action, .danger-action { border-color: #d8aaa6 !important; color: #9f4d49; background: #fcf4f1 !important; }
+.sheet-actions .danger-action, .danger-action { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)) !important; color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface)) !important; }
 
 .tuner-sheet { display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; max-height: none; padding: max(18px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); overflow: hidden; background: #111412; color: #f3f1e9; }
 .tuner-sheet .sheet-header { margin-bottom: 0; }

@@ -171,8 +171,8 @@ export function SettingsSheet({
       id: 'interface', icon: 'interface', title: 'Interface', description: 'Preferences stored only in this browser',
       settings: [
         {
-          icon: '◐', title: 'Theme', description: 'Follow the device or choose a light or dark appearance',
-          control: <PreferenceSelect label="Theme" value={uiPreferences.theme} onChange={(value) => onUiPreference('theme', value)} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} />,
+          icon: '◐', title: 'Theme', description: 'Choose a palette for the control surface',
+          control: <PreferenceSelect label="Theme" value={uiPreferences.theme} onChange={(value) => onUiPreference('theme', value)} options={[["system", "System"], ["light", "Light"], ["dark", "Dark · Graphite"], ["navy", "Navy"], ["aquamarine", "Aquamarine"], ["desert", "Desert"]]} />,
           status: 'THIS BROWSER',
         },
         {

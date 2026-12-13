@@ -7,7 +7,7 @@ const DEFAULT_UI_PREFERENCES = {
 };
 
 const OPTIONS = {
-  theme: new Set(['system', 'light', 'dark']),
+  theme: new Set(['system', 'light', 'dark', 'navy', 'aquamarine', 'desert']),
   motion: new Set(['system', 'normal', 'reduced']),
   density: new Set(['comfortable', 'compact']),
 };
@@ -15,6 +15,7 @@ const OPTIONS = {
 export function loadUiPreferences() {
   try {
     const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
+    if (stored.theme === 'rainbow') stored.theme = 'aquamarine';
     return Object.fromEntries(Object.entries(DEFAULT_UI_PREFERENCES).map(([key, fallback]) => [
       key,
       OPTIONS[key].has(stored[key]) ? stored[key] : fallback,

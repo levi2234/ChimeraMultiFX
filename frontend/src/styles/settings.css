@@ -29,7 +29,7 @@
 .settings-group h3 { margin: 0; font-size: .77rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .settings-group header p { margin: 3px 0 0; color: var(--muted); font-size: .61rem; }
 .setting-row { display: grid; grid-template-columns: 25px minmax(0, 1fr) minmax(84px, auto); align-items: center; gap: 9px; min-height: 64px; padding: 8px 6px 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
-.setting-icon { display: grid; width: 22px; height: 22px; place-items: center; color: #438c74; font-size: .85rem; font-weight: 750; }
+.setting-icon { display: grid; width: 22px; height: 22px; place-items: center; color: var(--accent); font-size: .85rem; font-weight: 750; }
 .setting-copy { display: grid; min-width: 0; gap: 3px; }
 .setting-copy strong { overflow: hidden; font-size: .68rem; font-weight: 720; text-overflow: ellipsis; white-space: nowrap; }
 .setting-copy span { overflow: hidden; color: var(--muted); font-size: .57rem; text-overflow: ellipsis; white-space: nowrap; }

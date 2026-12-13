@@ -57,8 +57,8 @@
 .shared-source { display: flex; min-height: 45px; align-items: center; padding-left: 12px; border-left: 2px solid var(--route-accent); }
 .shared-source strong { color: var(--ink); font-size: .72rem; font-weight: 720; }
 .route-sheet-actions { display: grid; padding-top: 16px; border-top: 1px solid var(--border); }
-.route-sheet .clear-lane { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid #d8aaa6; border-radius: 6px; background: #fcf4f1; color: #9f4d49; font-family: inherit; font-size: .62rem; font-weight: 750; line-height: 1; letter-spacing: .04em; }
-.route-sheet .clear-lane:hover { border-color: #c68580; background: #f7e9e6; }
+.route-sheet .clear-lane { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: 6px; background: color-mix(in srgb, var(--danger) 10%, var(--surface)); color: var(--danger); font-family: inherit; font-size: .62rem; font-weight: 750; line-height: 1; letter-spacing: .04em; }
+.route-sheet .clear-lane:hover { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, var(--surface)); }
 .route-sheet .clear-lane svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
 
 @media (max-width: 600px) {
