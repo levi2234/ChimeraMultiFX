@@ -21,6 +21,11 @@
 #include "../include/effects/time/CatalinbreadTopanga.h"
 #include "../include/effects/time/EHXDeluxeMemoryMan.h"
 #include "../include/effects/time/RaingerFXReverbX.h"
+#include "../include/effects/time/EHXHolyGrailNano.h"
+#include "../include/effects/time/BossRV6.h"
+#include "../include/effects/time/DigitechPolara.h"
+#include "../include/effects/time/TCHallOfFame2.h"
+#include "../include/effects/time/EQDAfterneath.h"
 #include "../include/effects/modulation/SubNUp.h"
 #include "../include/effects/modulation/KillSwitch.h"
 #include "../include/effects/modulation/Univibe.h"
@@ -697,6 +702,125 @@ float CheckReverb(const char* name) {
 	float tail_ratio = static_cast<float>(late_energy / early_energy);
 	std::printf("%-14s late/early tail energy %.6f\n", name, tail_ratio);
 	return tail_ratio;
+}
+
+template <typename ReverbType>
+float MeasureModeledReverbEnergy(int mode, const char* wet_parameter) {
+	ReverbType effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam(wet_parameter, 1.0f);
+	effect.SetParam("mode", static_cast<float>(mode));
+	double energy = 0.0;
+	float peak = 0.0f;
+	for (int sample = 0; sample < 144000; ++sample) {
+		const float output = effect.Process(sample == 0 ? 0.5f : 0.0f);
+		assert(std::isfinite(output));
+		assert(fabsf(output) <= 8.0f);
+		peak = fmaxf(peak, fabsf(output));
+		if (sample >= 12000) energy += output * output;
+	}
+	assert(peak > 0.001f && peak < 2.0f);
+	return static_cast<float>(energy);
+}
+
+template <typename ReverbType>
+void CheckModeledReverb(const char* registry_name,
+	                    const char* wet_parameter,
+	                    int mode_count,
+	                    int parameter_count) {
+	ReverbType effect;
+	effect.Init(SAMPLE_RATE);
+	assert(effect.GetParamCount() == parameter_count);
+	assert(effect.GetCategory() == EffectCategory::Time);
+	CheckMetadataAndBypass(effect);
+	EffectParamInfo mode_info;
+	assert(effect.GetParamInfo(0, mode_info));
+	assert(strcmp(mode_info.name, "mode") == 0);
+	assert(strcmp(mode_info.kind, "enum") == 0);
+	assert(mode_info.max == static_cast<float>(mode_count - 1));
+	assert(strlen(mode_info.options) > 0);
+
+	float minimum_energy = std::numeric_limits<float>::max();
+	float maximum_energy = 0.0f;
+	for (int mode = 0; mode < mode_count; ++mode) {
+		const float energy = MeasureModeledReverbEnergy<ReverbType>(mode, wet_parameter);
+		minimum_energy = fminf(minimum_energy, energy);
+		maximum_energy = fmaxf(maximum_energy, energy);
+	}
+	assert(maximum_energy > 0.0f);
+	assert(maximum_energy > minimum_energy * 1.02f);
+
+	Effect* registered = EffectRegistry::Create(registry_name, SAMPLE_RATE);
+	assert(registered != nullptr);
+	assert(registered->GetCategory() == EffectCategory::Time);
+	assert(registered->GetParamCount() == parameter_count);
+	delete registered;
+	std::printf("%-24s mode tail-energy range %.7f..%.7f\n", registry_name,
+	            minimum_energy, maximum_energy);
+}
+
+float MeasureAfterneathTail(float length, float reflect) {
+	EQDAfterneath effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetParam("mix", 1.0f);
+	effect.SetParam("length", length);
+	effect.SetParam("reflect", reflect);
+	double early = 0.0;
+	double late = 0.0;
+	for (int sample = 0; sample < 192000; ++sample) {
+		const float output = effect.Process(sample == 0 ? 0.5f : 0.0f);
+		assert(std::isfinite(output));
+		assert(fabsf(output) <= 8.0f);
+		if (sample >= 12000 && sample < 48000) early += output * output;
+		if (sample >= 120000) late += output * output;
+	}
+	assert(early > 1.0e-6);
+	return static_cast<float>(late);
+}
+
+void CheckEQDAfterneath() {
+	EQDAfterneath effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "eqd_afterneath") == 0);
+	assert(effect.GetCategory() == EffectCategory::Time);
+	assert(strcmp(effect.GetParamList(), "length,diffuse,dampen,drag,mode,reflect,mix") == 0);
+	assert(effect.GetParamCount() == 7);
+	CheckMetadataAndBypass(effect);
+	EffectParamInfo mode_info;
+	assert(effect.GetParamInfo(4, mode_info));
+	assert(strcmp(mode_info.name, "mode") == 0);
+	assert(strcmp(mode_info.options,
+	              "Unquantized,Unquantized with Slew,Unquantized Volt/Octave,Chromatic,Minor,Lydian Major,Pentatonic,Octaves & Fifths,Octaves") == 0);
+
+	float minimum_energy = std::numeric_limits<float>::max();
+	float maximum_energy = 0.0f;
+	for (int mode = 0; mode < 9; ++mode) {
+		effect.Init(SAMPLE_RATE);
+		effect.SetParam("mix", 1.0f);
+		effect.SetParam("drag", 0.29f);
+		effect.SetParam("mode", static_cast<float>(mode));
+		double energy = 0.0;
+		float peak = 0.0f;
+		for (int sample = 0; sample < 96000; ++sample) {
+			const float output = effect.Process(sample == 0 ? 0.5f : 0.0f);
+			assert(std::isfinite(output));
+			assert(fabsf(output) <= 8.0f);
+			peak = fmaxf(peak, fabsf(output));
+			if (sample >= 6000) energy += output * output;
+		}
+		assert(peak > 0.001f);
+		minimum_energy = fminf(minimum_energy, static_cast<float>(energy));
+		maximum_energy = fmaxf(maximum_energy, static_cast<float>(energy));
+	}
+	assert(maximum_energy > minimum_energy * 1.02f);
+	const float short_tail = MeasureAfterneathTail(0.0f, 0.0f);
+	const float long_tail = MeasureAfterneathTail(1.0f, 1.0f);
+	assert(long_tail > short_tail * 1.2f);
+	Effect* registered = EffectRegistry::Create("eqd_afterneath", SAMPLE_RATE);
+	assert(registered != nullptr && registered->GetParamCount() == 7);
+	delete registered;
+	std::printf("Afterneath V3 tail %.7f -> %.7f; mode energy %.5f..%.5f\n",
+	            short_tail, long_tail, minimum_energy, maximum_energy);
 }
 
 template <typename DelayType>
@@ -2312,6 +2436,59 @@ void CheckUnivibe() {
 	delete registered;
 }
 
+template <typename EffectType>
+float MeasureChorusConfigurationDifference(const char* parameter, float value) {
+	EffectType reference;
+	EffectType changed;
+	reference.Init(SAMPLE_RATE);
+	changed.Init(SAMPLE_RATE);
+	changed.SetParam(parameter, value);
+	double difference_energy = 0.0;
+	constexpr int measured_samples = 24000;
+	for (int sample = 0; sample < measured_samples; ++sample) {
+		const float input = 0.18f * sinf(2.0f * PI * 330.0f * sample / SAMPLE_RATE);
+		const float a = reference.Process(input);
+		const float b = changed.Process(input);
+		assert(std::isfinite(a) && std::isfinite(b));
+		const double difference = static_cast<double>(a - b);
+		difference_energy += difference * difference;
+	}
+	return static_cast<float>(difference_energy / measured_samples);
+}
+
+void CheckChorusPedals() {
+	const char* const names[] = {
+		"boss_ce2w", "ehx_small_clone", "mxr_analog_chorus", "tc_scf", "boss_dc2w"
+	};
+	for (const char* name : names) {
+		Effect* registered = EffectRegistry::Create(name, SAMPLE_RATE);
+		assert(registered != nullptr);
+		assert(strcmp(registered->GetName(), name) == 0);
+		assert(registered->GetCategory() == EffectCategory::Modulation);
+		CheckMetadataAndBypass(*registered);
+		delete registered;
+	}
+
+	const float ce2_mode = MeasureChorusConfigurationDifference<BossCE2W>("mode", 2.0f);
+	const float clone_depth = MeasureChorusConfigurationDifference<EHXSmallClone>("depth", 0.0f);
+	const float mxr_tone = MeasureChorusConfigurationDifference<MXRAnalogChorus>("low", 1.0f);
+	const float scf_mode = MeasureChorusConfigurationDifference<TCSCF>("mode", 1.0f);
+	const float dc2_preset = MeasureChorusConfigurationDifference<BossDC2W>("preset", 3.0f);
+	std::printf("Chorus model differences: CE-2W=%.8f Small Clone=%.8f MXR=%.8f SCF=%.8f DC-2W=%.8f\n",
+	            ce2_mode, clone_depth, mxr_tone, scf_mode, dc2_preset);
+	assert(ce2_mode > 1.0e-6f);
+	assert(clone_depth > 1.0e-6f);
+	assert(mxr_tone > 1.0e-6f);
+	assert(scf_mode > 1.0e-6f);
+	assert(dc2_preset > 1.0e-6f);
+
+	CheckSilentInputIsQuiet<BossCE2W>();
+	CheckSilentInputIsQuiet<EHXSmallClone>();
+	CheckSilentInputIsQuiet<MXRAnalogChorus>();
+	CheckSilentInputIsQuiet<TCSCF>();
+	CheckSilentInputIsQuiet<BossDC2W>();
+}
+
 bool ParamNameIsListed(const char* list, const char* name) {
 	if (list == nullptr || name == nullptr) return false;
 	const size_t name_length = strlen(name);
@@ -2487,6 +2664,11 @@ int main() {
 	CheckBoostPedals();
 	CheckTopanga();
 	CheckQTron();
+	CheckModeledReverb<EHXHolyGrailNano>("ehx_holy_grail_nano", "reverb", 3, 2);
+	CheckModeledReverb<BossRV6>("boss_rv6", "level", 8, 4);
+	CheckModeledReverb<DigitechPolara>("digitech_polara", "level", 7, 4);
+	CheckModeledReverb<TCHallOfFame2>("tc_hall_of_fame_2", "level", 8, 4);
+	CheckEQDAfterneath();
 	float hall_tail = CheckReverb<HallReverb>("Hall Reverb");
 	float plate_tail = CheckReverb<PlateReverb>("Plate Reverb");
 	float room_tail = CheckReverb<RoomReverb>("Room Reverb");
@@ -2509,6 +2691,7 @@ int main() {
 	assert(carbon_repeat_peak < dd3_repeat_peak * 0.75f);
 	CheckOctaver();
 	CheckUnivibe();
+	CheckChorusPedals();
 	CheckEffectRegistryContractsAndStability();
 
 	std::puts("DSP model smoke tests passed");

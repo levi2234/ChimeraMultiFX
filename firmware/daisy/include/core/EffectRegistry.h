@@ -18,6 +18,11 @@
 #include "effects/distortion/BossDS1.h"
 #include "effects/distortion/BossMT2.h"
 #include "effects/modulation/Chorus.h"
+#include "effects/modulation/BossCE2W.h"
+#include "effects/modulation/EHXSmallClone.h"
+#include "effects/modulation/MXRAnalogChorus.h"
+#include "effects/modulation/TCSCF.h"
+#include "effects/modulation/BossDC2W.h"
 #include "effects/modulation/Tremolo.h"
 #include "effects/modulation/KillSwitch.h"
 #include "effects/modulation/MXRPhase90.h"
@@ -32,6 +37,11 @@
 #include "effects/time/CatalinbreadTopanga.h"
 #include "effects/time/EHXDeluxeMemoryMan.h"
 #include "effects/time/RaingerFXReverbX.h"
+#include "effects/time/EHXHolyGrailNano.h"
+#include "effects/time/BossRV6.h"
+#include "effects/time/DigitechPolara.h"
+#include "effects/time/TCHallOfFame2.h"
+#include "effects/time/EQDAfterneath.h"
 #include "effects/dynamics/Compressor.h"
 #include "effects/dynamics/MXRDynaComp.h"
 #include "effects/dynamics/NoiseGate.h"
@@ -78,6 +88,11 @@ private:
             {"boss_ds1", EffectCategory::Distortion, &Instantiate<BossDS1>},
             {"boss_mt2", EffectCategory::Distortion, &Instantiate<BossMT2>},
             {"chorus", EffectCategory::Modulation, &Instantiate<Chorus>},
+            {"boss_ce2w", EffectCategory::Modulation, &Instantiate<BossCE2W>},
+            {"ehx_small_clone", EffectCategory::Modulation, &Instantiate<EHXSmallClone>},
+            {"mxr_analog_chorus", EffectCategory::Modulation, &Instantiate<MXRAnalogChorus>},
+            {"tc_scf", EffectCategory::Modulation, &Instantiate<TCSCF>},
+            {"boss_dc2w", EffectCategory::Modulation, &Instantiate<BossDC2W>},
             {"tremolo", EffectCategory::Modulation, &Instantiate<Tremolo>},
             {"killswitch", EffectCategory::Modulation, &Instantiate<KillSwitch>},
             {"mxr_phase90", EffectCategory::Modulation, &Instantiate<MXRPhase90>},
@@ -92,6 +107,11 @@ private:
             {"catalinbread_topanga", EffectCategory::Time, &Instantiate<CatalinbreadTopanga>},
             {"ehx_deluxe_memory_man", EffectCategory::Time, &Instantiate<EHXDeluxeMemoryMan>},
             {"rainger_fx_reverb_x", EffectCategory::Time, &Instantiate<RaingerFXReverbX>},
+            {"ehx_holy_grail_nano", EffectCategory::Time, &Instantiate<EHXHolyGrailNano>},
+            {"boss_rv6", EffectCategory::Time, &Instantiate<BossRV6>},
+            {"digitech_polara", EffectCategory::Time, &Instantiate<DigitechPolara>},
+            {"tc_hall_of_fame_2", EffectCategory::Time, &Instantiate<TCHallOfFame2>},
+            {"eqd_afterneath", EffectCategory::Time, &Instantiate<EQDAfterneath>},
             {"compressor", EffectCategory::Dynamics, &Instantiate<Compressor>},
             {"mxr_dyna_comp", EffectCategory::Dynamics, &Instantiate<MXRDynaComp>},
             {"noisegate", EffectCategory::Dynamics, &Instantiate<NoiseGate>},
