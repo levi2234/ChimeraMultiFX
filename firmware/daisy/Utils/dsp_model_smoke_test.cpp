@@ -29,6 +29,17 @@
 #include "../include/effects/modulation/SubNUp.h"
 #include "../include/effects/modulation/KillSwitch.h"
 #include "../include/effects/modulation/Univibe.h"
+#include "../include/effects/modulation/MXRPhase45.h"
+#include "../include/effects/modulation/EHXSmallStone.h"
+#include "../include/effects/modulation/BossPH2.h"
+#include "../include/effects/modulation/EHXElectricMistress.h"
+#include "../include/effects/modulation/MXRFlanger.h"
+#include "../include/effects/modulation/BossVB2W.h"
+#include "../include/effects/modulation/BossTR2.h"
+#include "../include/effects/modulation/DemeterTremulator.h"
+#include "../include/effects/modulation/MoogMF102.h"
+#include "../include/effects/modulation/StrymonLex.h"
+#include "../include/effects/modulation/PhaserCore.h"
 #include "../include/effects/dynamics/Tuner.h"
 #include "../include/effects/dynamics/MXRDynaComp.h"
 #include "../include/effects/filter/QTron.h"
@@ -2456,6 +2467,41 @@ float MeasureChorusConfigurationDifference(const char* parameter, float value) {
 	return static_cast<float>(difference_energy / measured_samples);
 }
 
+template <typename EffectType>
+float MeasureConfigurationDifferenceAtFrequency(const char* parameter, float value, float frequency_hz) {
+	EffectType reference;
+	EffectType changed;
+	reference.Init(SAMPLE_RATE);
+	changed.Init(SAMPLE_RATE);
+	changed.SetParam(parameter, value);
+	double difference_energy = 0.0;
+	constexpr int measured_samples = 24000;
+	for (int sample = 0; sample < measured_samples; ++sample) {
+		const float input = 0.18f * sinf(2.0f * PI * frequency_hz * sample / SAMPLE_RATE);
+		const float difference = reference.Process(input) - changed.Process(input);
+		assert(std::isfinite(difference));
+		difference_energy += static_cast<double>(difference) * difference;
+	}
+	return static_cast<float>(difference_energy / measured_samples);
+}
+
+float MeasurePhaserCoreToneGain(int stages, float frequency_hz, float sweep) {
+	PhaserCore core;
+	core.Init(SAMPLE_RATE);
+	double output_energy = 0.0;
+	constexpr int warmup_samples = 12000;
+	constexpr int measured_samples = 12000;
+	for (int sample = 0; sample < warmup_samples + measured_samples; ++sample) {
+		const float input = 0.2f * sinf(2.0f * PI * frequency_hz * sample / SAMPLE_RATE);
+		const float output = 0.5f * input + 0.5f * core.Process(input, stages, sweep, 0.0f);
+		assert(std::isfinite(output));
+		if (sample >= warmup_samples) output_energy += static_cast<double>(output) * output;
+	}
+	const double input_rms = 0.2 / sqrt(2.0);
+	const double output_rms = sqrt(output_energy / measured_samples);
+	return static_cast<float>(output_rms / input_rms);
+}
+
 void CheckChorusPedals() {
 	const char* const names[] = {
 		"boss_ce2w", "ehx_small_clone", "mxr_analog_chorus", "tc_scf", "boss_dc2w"
@@ -2487,6 +2533,75 @@ void CheckChorusPedals() {
 	CheckSilentInputIsQuiet<MXRAnalogChorus>();
 	CheckSilentInputIsQuiet<TCSCF>();
 	CheckSilentInputIsQuiet<BossDC2W>();
+}
+
+void CheckNewModulationPedals() {
+	struct PedalCheck { const char* id; const char* parameter; float value; };
+	const PedalCheck checks[] = {
+		{"mxr_phase45", "rate", 8.0f},
+		{"ehx_small_stone", "color", 1.0f},
+		{"boss_ph2", "mode", 1.0f},
+		{"ehx_electric_mistress", "filter_matrix", 1.0f},
+		{"mxr_m117_flanger", "regeneration", 0.78f},
+		{"boss_vb2w", "mode", 1.0f},
+		{"boss_tr2", "wave", 1.0f},
+		{"demeter_tremulator", "rate", 12.0f},
+		{"moog_mf102", "frequency", 1100.0f},
+		{"strymon_lex", "speed", 1.0f},
+	};
+	for (const PedalCheck& check : checks) {
+		Effect* effect = EffectRegistry::Create(check.id, SAMPLE_RATE);
+		assert(effect != nullptr);
+		assert(strcmp(effect->GetName(), check.id) == 0);
+		assert(effect->GetCategory() == EffectCategory::Modulation);
+		CheckMetadataAndBypass(*effect);
+		delete effect;
+	}
+
+	const float differences[] = {
+		MeasureConfigurationDifferenceAtFrequency<MXRPhase45>("rate", 8.0f, 1800.0f),
+		MeasureChorusConfigurationDifference<EHXSmallStone>("color", 1.0f),
+		MeasureChorusConfigurationDifference<BossPH2>("mode", 1.0f),
+		MeasureChorusConfigurationDifference<EHXElectricMistress>("filter_matrix", 1.0f),
+		MeasureChorusConfigurationDifference<MXRFlanger>("regeneration", 0.78f),
+		MeasureChorusConfigurationDifference<BossVB2W>("mode", 1.0f),
+		MeasureChorusConfigurationDifference<BossTR2>("wave", 1.0f),
+		MeasureChorusConfigurationDifference<DemeterTremulator>("rate", 12.0f),
+		MeasureChorusConfigurationDifference<MoogMF102>("frequency", 1100.0f),
+		MeasureChorusConfigurationDifference<StrymonLex>("speed", 1.0f),
+	};
+	std::printf("New modulation mode/parameter differences:");
+	for (float difference : differences) std::printf(" %.9f", difference);
+	std::printf("\n");
+	std::fflush(stdout);
+	for (int i = 0; i < static_cast<int>(sizeof(differences) / sizeof(differences[0])); ++i) {
+		assert(differences[i] > 1.0e-7f);
+	}
+
+	// A fixed-frequency all-pass stack mixed with dry should make a clear notch.
+	// These checks catch coefficient/recurrence sign mismatches that still pass
+	// generic finite-output and parameter-difference tests.
+	const float phaser_tone_gains[] = {
+		MeasurePhaserCoreToneGain(2, 450.0f, 0.5f),
+		MeasurePhaserCoreToneGain(4, 120.0f, 0.5f),
+		MeasurePhaserCoreToneGain(8, 260.0f, 0.5f),
+		MeasurePhaserCoreToneGain(12, 300.0f, 0.5f),
+	};
+	std::printf("Phaser fixed-sweep notch gains (2/4/8/12 stages): %.3f %.3f %.3f %.3f\n",
+	            phaser_tone_gains[0], phaser_tone_gains[1], phaser_tone_gains[2], phaser_tone_gains[3]);
+	std::fflush(stdout);
+	for (float gain : phaser_tone_gains) assert(gain < 0.35f);
+
+	CheckSilentInputIsQuiet<MXRPhase45>();
+	CheckSilentInputIsQuiet<EHXSmallStone>();
+	CheckSilentInputIsQuiet<BossPH2>();
+	CheckSilentInputIsQuiet<EHXElectricMistress>();
+	CheckSilentInputIsQuiet<MXRFlanger>();
+	CheckSilentInputIsQuiet<BossVB2W>();
+	CheckSilentInputIsQuiet<BossTR2>();
+	CheckSilentInputIsQuiet<DemeterTremulator>();
+	CheckSilentInputIsQuiet<MoogMF102>();
+	CheckSilentInputIsQuiet<StrymonLex>();
 }
 
 bool ParamNameIsListed(const char* list, const char* name) {
@@ -2692,6 +2807,7 @@ int main() {
 	CheckOctaver();
 	CheckUnivibe();
 	CheckChorusPedals();
+	CheckNewModulationPedals();
 	CheckEffectRegistryContractsAndStability();
 
 	std::puts("DSP model smoke tests passed");

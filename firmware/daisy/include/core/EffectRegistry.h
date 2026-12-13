@@ -18,6 +18,16 @@
 #include "effects/distortion/BossDS1.h"
 #include "effects/distortion/BossMT2.h"
 #include "effects/modulation/Chorus.h"
+#include "effects/modulation/MXRPhase45.h"
+#include "effects/modulation/EHXSmallStone.h"
+#include "effects/modulation/BossPH2.h"
+#include "effects/modulation/EHXElectricMistress.h"
+#include "effects/modulation/MXRFlanger.h"
+#include "effects/modulation/BossVB2W.h"
+#include "effects/modulation/BossTR2.h"
+#include "effects/modulation/DemeterTremulator.h"
+#include "effects/modulation/MoogMF102.h"
+#include "effects/modulation/StrymonLex.h"
 #include "effects/modulation/BossCE2W.h"
 #include "effects/modulation/EHXSmallClone.h"
 #include "effects/modulation/MXRAnalogChorus.h"
@@ -88,6 +98,16 @@ private:
             {"boss_ds1", EffectCategory::Distortion, &Instantiate<BossDS1>},
             {"boss_mt2", EffectCategory::Distortion, &Instantiate<BossMT2>},
             {"chorus", EffectCategory::Modulation, &Instantiate<Chorus>},
+            {"mxr_phase45", EffectCategory::Modulation, &Instantiate<MXRPhase45>},
+            {"ehx_small_stone", EffectCategory::Modulation, &Instantiate<EHXSmallStone>},
+            {"boss_ph2", EffectCategory::Modulation, &Instantiate<BossPH2>},
+            {"ehx_electric_mistress", EffectCategory::Modulation, &Instantiate<EHXElectricMistress>},
+            {"mxr_m117_flanger", EffectCategory::Modulation, &Instantiate<MXRFlanger>},
+            {"boss_vb2w", EffectCategory::Modulation, &Instantiate<BossVB2W>},
+            {"boss_tr2", EffectCategory::Modulation, &Instantiate<BossTR2>},
+            {"demeter_tremulator", EffectCategory::Modulation, &Instantiate<DemeterTremulator>},
+            {"moog_mf102", EffectCategory::Modulation, &Instantiate<MoogMF102>},
+            {"strymon_lex", EffectCategory::Modulation, &Instantiate<StrymonLex>},
             {"boss_ce2w", EffectCategory::Modulation, &Instantiate<BossCE2W>},
             {"ehx_small_clone", EffectCategory::Modulation, &Instantiate<EHXSmallClone>},
             {"mxr_analog_chorus", EffectCategory::Modulation, &Instantiate<MXRAnalogChorus>},
