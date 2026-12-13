@@ -4,9 +4,10 @@
 #include <cmath>
 #include <cstring>
 
-// ProCo RAT 2 inspired distortion: compensated gain into a symmetric diode-like
-// soft clipper, followed by the pedal's clockwise-darker Filter response.
-// This is a circuit-inspired model, not a component-accurate clone.
+// ProCo RAT 2 inspired distortion: a tapered op-amp gain stage into a fixed
+// symmetric diode-like clip level, followed by the pedal's clockwise-darker
+// Filter response. Output uses an audio-style level taper. This is a
+// circuit-inspired model, not a component-accurate clone.
 class ProCoRat2 : public Effect {
 public:
     void Init(float sample_rate) override {
@@ -38,8 +39,10 @@ public:
         hp_x1_ = pre_lp_;
         hp_y1_ = FlushTiny(highpassed);
 
-        const float drive = 1.0f + 180.0f * distortion_z_ * distortion_z_;
-        const float clipped = kDiodeLevel * tanhf((highpassed * drive) / kDiodeLevel) / drive;
+        const float distortion_squared = distortion_z_ * distortion_z_;
+        const float drive_curve = distortion_squared * distortion_squared * distortion_squared;
+        const float drive = 1.0f + 180.0f * drive_curve;
+        const float clipped = kDiodeLevel * tanhf((highpassed * drive) / kDiodeLevel);
 
         if (++coeff_counter_ >= kCoefficientInterval) {
             coeff_counter_ = 0;
@@ -47,8 +50,9 @@ public:
         }
         tone_lp_ += tone_coeff_ * (clipped - tone_lp_);
 
-        const float output = tone_lp_ * volume_z_;
-        return std::isfinite(output) ? output : 0.0f;
+        const float output_gain = kVolumeGainScale * volume_z_ * volume_z_;
+        const float output = tone_lp_ * output_gain;
+        return std::isfinite(output) ? Clamp(output, -8.0f, 8.0f) : 0.0f;
     }
 
     const char* GetName() const override { return "proco_rat2"; }
@@ -84,14 +88,18 @@ private:
     static constexpr int kCoefficientInterval = 16;
     static constexpr float kTwoPi = 6.28318530718f;
     static constexpr float kDiodeLevel = 0.42f;
+    // With Volume at its default (0.9), this keeps the hotter RAT-style gain
+    // stage near a practical multi-effect level. The squared pot taper gives
+    // the Volume control a broader, more useful audible sweep.
+    static constexpr float kVolumeGainScale = 0.09f / (0.9f * 0.9f);
 
     float Coeff(float hz) const {
         return Clamp(1.0f - expf(-kTwoPi * hz / sample_rate_), 0.0001f, 0.99f);
     }
 
     float FilterCoefficient(float control) const {
-        const float cutoff = 12000.0f * expf(-2.646f * control);
-        return Coeff(Clamp(cutoff, 700.0f, 12000.0f));
+        const float cutoff = 14000.0f * expf(-3.2f * control);
+        return Coeff(Clamp(cutoff, 550.0f, 14000.0f));
     }
 
     void Smooth(float& current, float target) { current += smooth_coeff_ * (target - current); }

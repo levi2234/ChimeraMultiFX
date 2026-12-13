@@ -28,9 +28,12 @@ const EFFECT_COLORS = {
   boss_dd3: '#d2c9b7',
   carbon_copy: '#4f8f78',
   hall_reverb: '#8076b5',
-  plate_reverb: '#8c83ba',
   room_reverb: '#746ca5',
   compressor: '#e9857f',
+  keeley_compressor_plus: '#b890aa',
+  boss_cs3: '#d46f70',
+  empress_compressor_mkii: '#d6ae58',
+  ehx_hum_debugger: '#7b9c83',
   noisegate: '#72a58a',
   lowpass: '#6ca89e',
   highpass: '#7197ab',
@@ -93,9 +96,12 @@ const EFFECT_GLYPHS = {
   boss_dd3: '↻',
   carbon_copy: '∞',
   hall_reverb: '◌',
-  plate_reverb: '▱',
   room_reverb: '⌂',
   compressor: '↔',
+  keeley_compressor_plus: '⇆',
+  boss_cs3: '▥',
+  empress_compressor_mkii: '≋',
+  ehx_hum_debugger: '⌁',
   noisegate: '⊣',
   lowpass: '⌁',
   highpass: '⌁',
@@ -130,6 +136,11 @@ const EFFECT_GLYPHS = {
 
 const EFFECT_LABELS = {
   tuner: 'Tuner',
+  noisegate: 'Noise Gate',
+  keeley_compressor_plus: 'Keeley Compressor Plus',
+  boss_cs3: 'BOSS CS-3 Compression Sustainer',
+  empress_compressor_mkii: 'Empress Compressor MkII',
+  ehx_hum_debugger: 'EHX Hum Debugger',
   boss_ce2w: 'Boss CE-2W Chorus',
   ehx_small_clone: 'Electro-Harmonix Small Clone',
   mxr_analog_chorus: 'MXR Analog Chorus',
@@ -159,7 +170,6 @@ const EFFECT_LABELS = {
   boss_dd3: 'Boss DD-3',
   carbon_copy: 'MXR Carbon Copy',
   hall_reverb: 'Hall Reverb',
-  plate_reverb: 'Plate Reverb',
   room_reverb: 'Room Reverb',
   sola_sound_tone_bender_mk2: 'Sola Sound Tone Bender MkII',
   dallas_arbiter_fuzz_face: 'Dallas-Arbiter Fuzz Face',
@@ -191,6 +201,7 @@ const EFFECT_TYPES = [
   { id: 'modulation', label: 'Modulation', shortLabel: 'MOD' },
   { id: 'time', label: 'Time', shortLabel: 'TIME' },
   { id: 'dynamics', label: 'Dynamics', shortLabel: 'DYN' },
+  { id: 'utility', label: 'Utility', shortLabel: 'UTIL' },
   { id: 'filter', label: 'Filter', shortLabel: 'FILT' },
 ];
 
@@ -217,11 +228,15 @@ const EFFECT_SUBCATEGORIES = {
   ],
   time: [
     { id: 'delay', label: 'Delay', effects: ['boss_dd3', 'carbon_copy', 'ehx_deluxe_memory_man'] },
-    { id: 'reverb', label: 'Reverb', effects: ['hall_reverb', 'plate_reverb', 'room_reverb', 'catalinbread_topanga', 'rainger_fx_reverb_x', 'ehx_holy_grail_nano', 'boss_rv6', 'digitech_polara', 'tc_hall_of_fame_2', 'eqd_afterneath'] },
+    { id: 'reverb', label: 'Reverb', effects: ['hall_reverb', 'room_reverb', 'catalinbread_topanga', 'rainger_fx_reverb_x', 'ehx_holy_grail_nano', 'boss_rv6', 'digitech_polara', 'tc_hall_of_fame_2', 'eqd_afterneath'] },
   ],
   dynamics: [
-    { id: 'compression', label: 'Compression', effects: ['compressor', 'mxr_dyna_comp'] },
-    { id: 'utility', label: 'Utility', effects: ['noisegate', 'tuner'] },
+    { id: 'compression', label: 'Compression', effects: ['compressor', 'mxr_dyna_comp', 'keeley_compressor_plus', 'boss_cs3', 'empress_compressor_mkii'] },
+  ],
+  utility: [
+    { id: 'tuning', label: 'Tuning', effects: ['tuner'] },
+    { id: 'noise_control', label: 'Noise Control', effects: ['noisegate'] },
+    { id: 'hum_removal', label: 'Hum Removal', effects: ['ehx_hum_debugger'] },
   ],
   filter: [
     { id: 'wah', label: 'Wah', effects: ['autowah', 'ehx_qtron'] },
@@ -265,11 +280,14 @@ const LEGACY_TYPE_BY_EFFECT = {
   boss_dd3: TYPE_BY_ID.time,
   carbon_copy: TYPE_BY_ID.time,
   hall_reverb: TYPE_BY_ID.time,
-  plate_reverb: TYPE_BY_ID.time,
   room_reverb: TYPE_BY_ID.time,
   compressor: TYPE_BY_ID.dynamics,
-  noisegate: TYPE_BY_ID.dynamics,
-  tuner: TYPE_BY_ID.dynamics,
+  keeley_compressor_plus: TYPE_BY_ID.dynamics,
+  boss_cs3: TYPE_BY_ID.dynamics,
+  empress_compressor_mkii: TYPE_BY_ID.dynamics,
+  ehx_hum_debugger: TYPE_BY_ID.utility,
+  noisegate: TYPE_BY_ID.utility,
+  tuner: TYPE_BY_ID.utility,
   lowpass: TYPE_BY_ID.filter,
   highpass: TYPE_BY_ID.filter,
   bandpass: TYPE_BY_ID.filter,
@@ -335,7 +353,7 @@ export function groupEffectsByType(effects) {
   effects.forEach((effect) => {
     const name = typeof effect === 'string' ? effect : effect.name;
     const category = typeof effect === 'string' ? null : effect.category;
-    const type = TYPE_BY_ID[category] || effectType(name);
+    const type = LEGACY_TYPE_BY_EFFECT[name] || TYPE_BY_ID[category] || effectType(name);
     if (!groups.has(type.id)) {
       groups.set(type.id, { ...type, shortLabel: 'OTHER', effects: [], subgroups: new Map() });
     }

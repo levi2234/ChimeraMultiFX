@@ -33,17 +33,17 @@
 | Order | Block | Components/topology | Observable behavior | DSP mapping |
 | --- | --- | --- | --- | --- |
 | 1 | Input shaping | Coupling and op-amp compensation | Removes subsonic/DC energy and limits excess top-end drive | First-order high-pass and fixed low-pass |
-| 2 | Gain and clipping | High-gain op-amp stage with opposing silicon diode clips | Smooth-to-hard transition as Distortion rises; predominantly odd harmonics | Smoothed drive followed by normalized symmetric `tanh` clipping |
-| 3 | Filter | Post-clipping variable low-pass | Clockwise Filter darkens the clipped sound | Smoothed low-pass coefficient, refreshed every 16 samples |
-| 4 | Output | Volume pot | Controls final level | Smoothed linear output gain |
+| 2 | Gain and clipping | High-gain op-amp stage with opposing silicon diode clips | Smooth-to-hard transition as Distortion rises; predominantly odd harmonics | Smoothed sixth-power drive taper into a fixed symmetric `tanh` diode approximation |
+| 3 | Filter | Post-clipping variable low-pass | Clockwise Filter darkens the clipped sound | Smoothed low-pass sweep from about 14 kHz to 570 Hz; coefficient refreshed every 16 samples |
+| 4 | Output | Audio-taper Volume pot | Controls final level after clipping | Smoothed squared pot position with output trim suitable for an effects chain |
 
 ### Parameters
 
 | Name | Label/unit | Range/default/step | Mapping | Smoothing |
 | --- | --- | --- | --- | --- |
-| `distortion` | Distortion | 0–1 / 0.55 / 0.01 | Drive gain follows a curved taper to the clipper | 20 ms one-pole |
-| `filter` | Filter | 0–1 / 0.35 / 0.01 | Bright-to-dark cutoff sweep from 12 kHz to 850 Hz | 20 ms control smoothing; coefficient update at 3 kHz |
-| `volume` | Volume | 0–2 / 0.9 / 0.01 | Output level | 20 ms one-pole |
+| `distortion` | Distortion | 0–1 / 0.55 / 0.01 | Sixth-power taper spreads clean gain through hard diode clipping across the knob travel | 20 ms one-pole |
+| `filter` | Filter | 0–1 / 0.35 / 0.01 | Bright-to-dark cutoff sweep from about 14 kHz to 570 Hz | 20 ms control smoothing; coefficient update at 3 kHz |
+| `volume` | Volume | 0–2 / 0.9 / 0.01 | Squared control position with a chain-level output trim | 20 ms one-pole |
 
 ## Acceptance Criteria
 
@@ -62,7 +62,7 @@
 - State/RAM: fewer than 10 scalar filter/control states; no delay buffers.
 - Added latency: none.
 - Oversampling: none; smooth clipping limits high-order alias energy, but this is not an anti-aliased circuit solver.
-- Stability bounds: finite input guard, smoothed drive/level, clipper normalization, and coefficient clamps.
+- Stability bounds: finite input guard, smoothed drive/level, fixed clip level, bounded output, and coefficient clamps.
 - Aliasing policy: no oversampling; report residual aliasing as model uncertainty.
 - Parameter-jump policy: 20 ms smoothing and 16-sample filter-coefficient refresh.
 
@@ -71,19 +71,18 @@
 | Iteration | Largest mismatch | Hypothesis | Change | Narrow result | Regressions |
 | --- | --- | --- | --- | --- | --- |
 | Initial | No reference unit or audio is available | Normalized smooth diode clipping plus a post-clip low-pass captures the pedal's broad response | Initial embedded model and discriminating host checks | At 375 Hz/20 mV, THD moved from 0.0% to 37.4%; bright/dark HF-to-440 ratio measured 0.913/0.226; all narrow checks passed | None observed |
+| Control range adjustment | User reported that the controls had little audible effect; the old clipper divided its output by the input drive, so high Distortion mostly reduced level | A fixed diode clip level with gradual drive taper better exposes the gain control; an audio-style Volume taper gives a wider level sweep | Removed drive normalization, changed the drive taper to sixth-power, widened the Filter sweep, and changed Volume to a squared taper with output trim | Daisy firmware rebuilt and flashed; audio measurements and listening were not repeated in this adjustment | New transfer curve still needs listening against a physical RAT 2 |
 
 ## Final Verification
 
-- Narrow effect tests: passed metadata, bypass, clamping, NaN rejection, 37.4% maximum-drive THD, increasing compression, clockwise-darkening Filter, and extreme-input stability checks.
-- Full host DSP tests: passed; final suite printed `DSP model smoke tests passed`.
-- Daisy firmware build: passed with `proco_rat2` included.
-- Registry/protocol: passed on the flashed Daisy; `info`, `effect proco_rat2`, instantiation, default parameter metadata, and removal succeeded.
-- On-device measurements/listening: protocol passed; one CPU snapshot was 8.80% with all three new models active in series. No physical audio capture or reference-pedal listening was available.
-- Acceptance criteria passed: all objective host checks and Daisy registry checks.
-- Acceptance criteria missed: perceptual matching to a specific RAT 2 unit remains unverified.
+- Initial-model host measurements and protocol checks are recorded above as historical results; they predate the control-range adjustment.
+- Updated Daisy firmware build: passed; QSPI image 261,020 bytes.
+- Updated firmware flash: passed over Daisy QSPI DFU.
+- DSP tests and audio listening were not run after the control-range adjustment.
+- Acceptance criteria after the adjustment remain unmeasured, including exact level and distortion curves.
 
 ## Conclusion
 
 - Final fidelity label: circuit-inspired interpretation
-- Known uncertainties: harmonic profile and Filter sweep are not matched to a measured RAT 2; smooth `tanh` clipping differs from diode and op-amp behavior.
+- Known uncertainties: harmonic profile and Filter sweep are not matched to a measured RAT 2; smooth `tanh` clipping differs from diode and op-amp behavior. The revised level and distortion curves have not been measured after adjustment.
 - Next best experiment: compare level-matched 375 Hz/440 Hz sweeps and guitar phrases against a reference RAT 2 at several control settings.

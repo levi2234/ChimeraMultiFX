@@ -8,6 +8,7 @@ function CategoryIcon({ type }) {
     modulation: <path d="M3 12c2.9-7.4 5.8-7.4 8.7 0s5.8 7.4 8.7 0" />,
     time: <><circle cx="12" cy="12" r="8.2" /><path d="M12 7v5l3.5 2" /></>,
     dynamics: <><path d="M5 18V9m7 9V5m7 13v-6" /><path d="M3 19h18" /></>,
+    utility: <><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0V8Z" /><path d="M12 17v4" /></>,
     filter: <path d="M4 5h16l-6.1 7v5.4L10 19v-7L4 5Z" />,
   };
 

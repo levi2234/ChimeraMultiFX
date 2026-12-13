@@ -42,7 +42,6 @@
 #include "effects/time/BossDD3.h"
 #include "effects/time/CarbonCopy.h"
 #include "effects/time/HallReverb.h"
-#include "effects/time/PlateReverb.h"
 #include "effects/time/RoomReverb.h"
 #include "effects/time/CatalinbreadTopanga.h"
 #include "effects/time/EHXDeluxeMemoryMan.h"
@@ -54,6 +53,10 @@
 #include "effects/time/EQDAfterneath.h"
 #include "effects/dynamics/Compressor.h"
 #include "effects/dynamics/MXRDynaComp.h"
+#include "effects/dynamics/KeeleyCompressorPlus.h"
+#include "effects/dynamics/BossCS3.h"
+#include "effects/dynamics/EmpressCompressorMkII.h"
+#include "effects/dynamics/EHXHumDebugger.h"
 #include "effects/dynamics/NoiseGate.h"
 #include "effects/dynamics/Tuner.h"
 #include "effects/filter/LowPass.h"
@@ -122,7 +125,6 @@ private:
             {"boss_dd3", EffectCategory::Time, &Instantiate<BossDD3>},
             {"carbon_copy", EffectCategory::Time, &Instantiate<CarbonCopy>},
             {"hall_reverb", EffectCategory::Time, &Instantiate<HallReverb>},
-            {"plate_reverb", EffectCategory::Time, &Instantiate<PlateReverb>},
             {"room_reverb", EffectCategory::Time, &Instantiate<RoomReverb>},
             {"catalinbread_topanga", EffectCategory::Time, &Instantiate<CatalinbreadTopanga>},
             {"ehx_deluxe_memory_man", EffectCategory::Time, &Instantiate<EHXDeluxeMemoryMan>},
@@ -134,6 +136,10 @@ private:
             {"eqd_afterneath", EffectCategory::Time, &Instantiate<EQDAfterneath>},
             {"compressor", EffectCategory::Dynamics, &Instantiate<Compressor>},
             {"mxr_dyna_comp", EffectCategory::Dynamics, &Instantiate<MXRDynaComp>},
+            {"keeley_compressor_plus", EffectCategory::Dynamics, &Instantiate<KeeleyCompressorPlus>},
+            {"boss_cs3", EffectCategory::Dynamics, &Instantiate<BossCS3>},
+            {"empress_compressor_mkii", EffectCategory::Dynamics, &Instantiate<EmpressCompressorMkII>},
+            {"ehx_hum_debugger", EffectCategory::Dynamics, &Instantiate<EHXHumDebugger>},
             {"noisegate", EffectCategory::Dynamics, &Instantiate<NoiseGate>},
             {"tuner", EffectCategory::Dynamics, &Instantiate<Tuner>},
             {"lowpass", EffectCategory::Filter, &Instantiate<LowPass>},

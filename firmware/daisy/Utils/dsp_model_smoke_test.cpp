@@ -14,7 +14,6 @@
 #include "../include/effects/distortion/BossDS1.h"
 #include "../include/effects/distortion/BossMT2.h"
 #include "../include/effects/time/HallReverb.h"
-#include "../include/effects/time/PlateReverb.h"
 #include "../include/effects/time/RoomReverb.h"
 #include "../include/effects/time/BossDD3.h"
 #include "../include/effects/time/CarbonCopy.h"
@@ -2785,10 +2784,8 @@ int main() {
 	CheckModeledReverb<TCHallOfFame2>("tc_hall_of_fame_2", "level", 8, 4);
 	CheckEQDAfterneath();
 	float hall_tail = CheckReverb<HallReverb>("Hall Reverb");
-	float plate_tail = CheckReverb<PlateReverb>("Plate Reverb");
 	float room_tail = CheckReverb<RoomReverb>("Room Reverb");
 	assert(hall_tail > room_tail);
-	assert(plate_tail > room_tail);
 
 	float bright_hall_energy = MeasureHallHighFrequencyTail(0.0f);
 	float dark_hall_energy = MeasureHallHighFrequencyTail(1.0f);
