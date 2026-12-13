@@ -1,8 +1,8 @@
 .preset-browser { width: 100%; height: 100dvh; max-height: none; display: flex; flex-direction: column; padding: clamp(12px, 1.4vw, 20px); border: 0; box-shadow: none; animation: none; }
 .preset-browser .sheet-header { width: 100%; max-width: 1540px; margin: 0 auto 7px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .preset-browser .sheet-header h2 { font-size: clamp(1.3rem, 1.8vw, 1.85rem); letter-spacing: -.035em; }
-.preset-close, .preset-actions button, .preset-name-form button, .preset-create-form button, .preset-refresh { min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: .59rem; font-weight: 750; letter-spacing: .04em; }
-.preset-close:not(:disabled):hover, .preset-actions button:not(:disabled):hover, .preset-name-form button:not(:disabled):hover, .preset-create-form button:not(:disabled):hover, .preset-refresh:not(:disabled):hover { border-color: var(--violet); }
+.preset-actions button, .preset-name-form button, .preset-create-form button, .preset-refresh { min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: .59rem; font-weight: 750; letter-spacing: .04em; }
+.preset-actions button:not(:disabled):hover, .preset-name-form button:not(:disabled):hover, .preset-create-form button:not(:disabled):hover, .preset-refresh:not(:disabled):hover { border-color: var(--violet); }
 .preset-browser-controls { display: flex; width: 100%; max-width: 1540px; min-height: 38px; align-items: center; gap: 16px; margin: 0 auto 6px; }
 .preset-search { display: grid; grid-template-columns: 25px minmax(0, 1fr); align-items: center; width: min(460px, 46vw); height: 34px; padding: 0 8px; border-bottom: 1px solid var(--border); color: var(--muted); }
 .preset-search:focus-within { border-color: var(--violet); color: var(--violet); }
@@ -86,7 +86,6 @@
   .preset-browser { overflow-y: auto; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   .preset-browser .sheet-header { align-items: flex-start; gap: 12px; padding-bottom: 8px; }
   .preset-browser .sheet-header h2 { font-size: 1.28rem; }
-  .preset-close { min-height: 38px; padding: 0 10px; }
   .preset-browser-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 8px; margin-bottom: 5px; }
   .preset-search { grid-column: 1 / -1; width: 100%; }
   .preset-location-filter { display: grid; gap: 4px; }

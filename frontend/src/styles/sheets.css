@@ -11,6 +11,10 @@
 .sheet-header small { color: var(--muted); font-size: .58rem; font-weight: 750; letter-spacing: .16em; }
 .sheet-header h2 { margin: 5px 0 0; font-size: 1.55rem; font-weight: 600; line-height: 1; text-transform: uppercase; }
 .sheet-header-actions { margin-left: auto; }
+.sheet-close-button { display: grid; width: 36px; height: 36px; padding: 0; place-items: center; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted); }
+.sheet-close-button:hover { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 8%, transparent); color: var(--ink); }
+.sheet-close-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.sheet-close-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sheet-actions { display: flex; gap: 8px; }
 .sheet-actions button { min-height: 42px; padding: 0 15px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-size: .61rem; font-weight: 750; letter-spacing: .08em; }
 .sheet-actions button:hover { border-color: var(--line); }
@@ -20,7 +24,8 @@
 .tuner-sheet { display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; max-height: none; padding: max(18px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); overflow: hidden; background: #111412; color: #f3f1e9; }
 .tuner-sheet .sheet-header { margin-bottom: 0; }
 .tuner-sheet .sheet-header small { color: #8b918c; }
-.tuner-sheet .tuner-done { min-height: 42px; padding: 0 16px; border: 1px solid #454b47; border-radius: 6px; background: #202521; color: #f3f1e9; font-size: .62rem; font-weight: 800; letter-spacing: .08em; }
+.tuner-sheet .sheet-close-button { border-color: #454b47; background: #202521; color: #f3f1e9; }
+.tuner-sheet .sheet-close-button:hover { border-color: #64d6a9; background: #29332d; color: #f3f1e9; }
 .tuner-workspace { display: grid; grid-template-rows: minmax(120px, .8fr) minmax(170px, 1fr) auto; min-height: 0; align-items: center; }
 .tuner-readout { display: grid; align-self: end; justify-items: center; }
 .tuner-note { color: #777e79; font: 650 clamp(5rem, 14vh, 9rem)/.8 Georgia, serif; transition: color .15s ease; }

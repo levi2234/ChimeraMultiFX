@@ -1,4 +1,4 @@
-import { Sheet } from './Sheet.jsx';
+import { Sheet, SheetCloseButton } from './Sheet.jsx';
 import { tunerNote } from '../../tuner.js';
 
 const TICKS = [-50, -25, 0, 25, 50];
@@ -19,7 +19,7 @@ export function TunerSheet({ selection, effect, telemetry, onSet, onRemove, onCl
       actions={(
         <div class="sheet-actions">
           <button type="button" class="danger-action" onClick={onRemove}>REMOVE</button>
-          <button type="button" class="tuner-done" onClick={onClose}>DONE</button>
+          <SheetCloseButton onClick={onClose} label="Close tuner" />
         </div>
       )}
     >

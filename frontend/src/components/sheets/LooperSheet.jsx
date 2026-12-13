@@ -1,4 +1,4 @@
-import { Sheet } from './Sheet.jsx';
+import { Sheet, SheetCloseButton } from './Sheet.jsx';
 
 const ACTION_LABELS = {
   empty: 'Record',
@@ -97,7 +97,7 @@ export function LooperSheet({ looper, footswitches, disabled, onTrigger, onClear
       title="Three Track Looper"
       eyebrow="LIVE · RAM"
       className="looper-sheet"
-      actions={<button type="button" class="looper-done" onClick={onClose}>DONE</button>}
+      actions={<SheetCloseButton onClick={onClose} label="Close looper" />}
       onClose={onClose}
     >
       <div class="looper-tracks">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getSystemStatus, restartDaisy, restartEsp32 } from '../../protocol/SystemApi.js';
-import { Sheet } from './Sheet.jsx';
+import { Sheet, SheetCloseButton } from './Sheet.jsx';
 
 function SettingsCategoryIcon({ type }) {
   const paths = {
@@ -221,7 +221,7 @@ export function SettingsSheet({
       eyebrow="CHIMERA SYSTEM"
       onClose={onClose}
       className="settings-sheet"
-      actions={<button type="button" class="settings-done" onClick={onClose}>DONE</button>}
+      actions={<SheetCloseButton onClick={onClose} label="Close settings" />}
     >
       <div class="settings-workspace">
         <aside class="settings-sidebar">

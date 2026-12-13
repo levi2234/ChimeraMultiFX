@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { Sheet } from './Sheet.jsx';
+import { Sheet, SheetCloseButton } from './Sheet.jsx';
 import { inputFeedsEarlierLane, routeChoiceLabel } from '../../routing.js';
 
 const LANE_ACCENTS = ['#ff7773', '#edcb45', '#6395aa', '#55b795'];
@@ -95,7 +95,7 @@ export function InputSheet({ lane, allLanes, info, onRoute, onInputLevel, onClos
       onClose={onClose}
       className="route-sheet input-route-sheet"
       style={{ '--route-accent': LANE_ACCENTS[lane.lane] }}
-      actions={<button type="button" class="route-done" onClick={onClose}>DONE</button>}
+      actions={<SheetCloseButton onClick={onClose} label={`Close lane ${lane.lane + 1} input`} />}
     >
       <div class="route-layout compact-route-layout">
         <div class="route-control-stack">
@@ -127,7 +127,7 @@ export function OutputSheet({ lane, info, onRoute, onLevel, onClear, onClose }) 
       onClose={onClose}
       className="route-sheet output-route-sheet"
       style={{ '--route-accent': LANE_ACCENTS[lane.lane] }}
-      actions={<button type="button" class="route-done" onClick={onClose}>DONE</button>}
+      actions={<SheetCloseButton onClick={onClose} label={`Close lane ${lane.lane + 1} output`} />}
     >
       <div class="route-layout compact-route-layout">
         <div class="route-control-stack">

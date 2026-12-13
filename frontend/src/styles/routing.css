@@ -13,7 +13,6 @@
 .route-sheet .sheet-header { min-height: 62px; margin-bottom: 24px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
 .route-sheet .sheet-header small { color: var(--route-accent); font-size: .58rem; font-weight: 850; letter-spacing: .18em; }
 .route-sheet .sheet-header h2 { margin: 5px 0 0; font-size: 1.3rem; font-weight: 650; letter-spacing: .01em; text-transform: none; }
-.route-done { min-height: 36px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 5px; background: var(--ink); color: var(--surface); font-size: .56rem; font-weight: 850; letter-spacing: .1em; }
 .compact-route-layout { display: grid; gap: 21px; }
 .route-control-stack { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 25px; }
 .route-section { min-width: 0; }
@@ -65,7 +64,6 @@
   .route-sheet { width: min(390px, 92vw); padding: max(16px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom)); }
   .route-sheet .sheet-header { min-height: 56px; margin-bottom: 20px; padding-bottom: 13px; }
   .route-sheet .sheet-header h2 { font-size: 1.18rem; }
-  .route-done { min-height: 34px; }
   .route-control-stack { gap: 20px; }
   .route-choices button { min-height: 44px; font-size: .7rem; }
   .lane-level { padding-top: 15px; }

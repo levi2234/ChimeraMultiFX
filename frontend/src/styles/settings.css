@@ -3,8 +3,6 @@
 .settings-sheet .sheet-header { flex: 0 0 auto; margin-bottom: 18px; padding-bottom: 13px; border-bottom: 1px solid var(--border); }
 .settings-sheet .sheet-header small { color: var(--muted); }
 .settings-sheet .sheet-header h2 { font-size: 1.55rem; letter-spacing: -.025em; }
-.settings-done { min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 6px; background: transparent; font-size: .61rem; font-weight: 800; letter-spacing: .09em; }
-.settings-done:hover { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 8%, transparent); }
 .settings-workspace { display: grid; flex: 1 1 auto; grid-template-columns: 194px minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .settings-sidebar { min-width: 0; padding: 4px 16px 8px 0; overflow-y: auto; border-right: 1px solid var(--border); background: transparent; scrollbar-width: thin; }
 .settings-search { display: grid; grid-template-columns: 23px minmax(0, 1fr); align-items: center; height: 38px; margin: 0 0 14px; padding: 0 8px; border: 0; border-bottom: 1px solid var(--border); color: var(--muted); }

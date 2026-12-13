@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { Sheet } from './Sheet.jsx';
+import { Sheet, SheetCloseButton } from './Sheet.jsx';
 
 const SLOT_LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -63,7 +63,7 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
       title="Preset Browser"
       onClose={onClose}
       className="preset-browser"
-      actions={<button type="button" class="preset-close" onClick={onClose}>Back to effects</button>}
+      actions={<SheetCloseButton onClick={onClose} label="Close preset browser" />}
     >
       {!available && <div class="preset-unavailable" role="status"><strong>Preset storage unavailable</strong><span>{error || 'Insert a writable SD card to load and save presets.'}</span></div>}
 
