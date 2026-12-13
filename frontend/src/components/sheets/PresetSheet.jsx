@@ -8,6 +8,16 @@ function presetLocation(id) {
   return match ? { bank: Number(match[1]), slot: match[2] } : null;
 }
 
+function PresetActionIcon({ name }) {
+  const paths = {
+    load: <><path d="M12 3v11m-4-4 4 4 4-4" /><path d="M5 16v4h14v-4" /></>,
+    save: <><path d="M5 3h12l3 3v15H4V3z" /><path d="M8 3v6h8V3M8 21v-7h8v7" /></>,
+    rename: <><path d="m4 16.5-.8 3.3 3.3-.8L19 6.5 17 4.5z" /><path d="m15.5 6 2.5 2.5" /></>,
+    remove: <><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14" /><path d="M9 7V4h6v3" /></>,
+  };
+  return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>;
+}
+
 export function PresetSheet({ activePreset, catalog, available, writable, busy, error, onLoad, onSave, onRename, onRemove, onRefresh, onClose }) {
   const [editor, setEditor] = useState(null);
   const [name, setName] = useState('');
@@ -124,14 +134,14 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
               <strong class="preset-id" aria-label={`Bank ${preset.bank}, slot ${preset.slot}`}>{preset.id}</strong>
               <span class="preset-name">{preset.name}</span>
               <div class="preset-actions">
-                <button type="button" onClick={() => onLoad(preset.id)} disabled={busy || !available}>Load</button>
+                <button type="button" aria-label={`Load preset ${preset.id}`} title={`Load ${preset.name}`} onClick={() => onLoad(preset.id)} disabled={busy || !available}><PresetActionIcon name="load" /></button>
                 <button type="button" onClick={() => {
                   if (confirm(`Overwrite ${preset.id} — ${preset.name}?`)) onSave(preset.id, preset.name);
-                }} disabled={busy || !writable}>Save current</button>
-                <button type="button" onClick={() => beginRename(preset)} disabled={busy || !writable}>Rename</button>
+                }} aria-label={`Save current setup to ${preset.id}`} title={`Save current setup to ${preset.name}`} disabled={busy || !writable}><PresetActionIcon name="save" /></button>
+                <button type="button" aria-label={`Rename preset ${preset.id}`} title={`Rename ${preset.name}`} onClick={() => beginRename(preset)} disabled={busy || !writable}><PresetActionIcon name="rename" /></button>
                 <button type="button" class="danger-action" onClick={() => {
                   if (confirm(`Remove ${preset.id} — ${preset.name}?`)) onRemove(preset.id);
-                }} disabled={busy || !writable}>Remove</button>
+                }} aria-label={`Remove preset ${preset.id}`} title={`Remove ${preset.name}`} disabled={busy || !writable}><PresetActionIcon name="remove" /></button>
               </div>
               {editor?.mode === 'rename' && editor.id === preset.id && (
                 <form class="preset-name-form" onSubmit={(event) => {
