@@ -81,7 +81,9 @@ private:
     }
 
     float ThresholdFor(float sensitivity) const {
-        return 0.36f * powf(0.11f, sensitivity);
+        // Map Sensitivity into the range measured at the guitar input rather
+        // than leaving the detector above normal playing peaks.
+        return 0.45f * powf(0.001f, sensitivity);
     }
 
     float sample_rate_ = 48000.0f;

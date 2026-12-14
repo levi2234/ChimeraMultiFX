@@ -23,6 +23,11 @@ public:
         input_lp_ = coupling_lp_ = variable_hp_lp_ = post_clip_lp_ = 0.0f;
         tone_low_lp_ = tone_high_lp_ = dc_x1_ = dc_y1_ = 0.0f;
         scoop_x1_ = scoop_x2_ = scoop_y1_ = scoop_y2_ = 0.0f;
+        gate_envelope_ = gate_gain_ = 0.0f;
+        gate_detector_attack_coeff_ = expf(-1.0f / (0.0010f * sample_rate_));
+        gate_detector_release_coeff_ = expf(-1.0f / (0.050f * sample_rate_));
+        gate_open_coeff_ = Coeff(220.0f);
+        gate_close_coeff_ = Coeff(18.0f);
         input_coeff_ = Coeff(7.2f);
         coupling_coeff_ = Coeff(33.0f);
         post_clip_coeff_ = Coeff(7200.0f);
@@ -46,6 +51,14 @@ public:
         const float input_coupled = in - input_lp_;
         coupling_lp_ += coupling_coeff_ * (input_coupled - coupling_lp_);
         const float boosted = input_coupled - coupling_lp_;
+        const float detector_level = fabsf(boosted);
+        const float detector_coeff = detector_level > gate_envelope_
+            ? gate_detector_attack_coeff_ : gate_detector_release_coeff_;
+        gate_envelope_ = detector_coeff * gate_envelope_
+                       + (1.0f - detector_coeff) * detector_level;
+        const float gate_target = SoftGate(gate_envelope_, 0.00080f, 0.00180f);
+        const float gate_coeff = gate_target > gate_gain_ ? gate_open_coeff_ : gate_close_coeff_;
+        gate_gain_ += gate_coeff * (gate_target - gate_gain_);
 
         if (++control_counter_ >= kCoefficientInterval) {
             control_counter_ = 0;
@@ -56,7 +69,7 @@ public:
         const float tightened = boosted - variable_hp_lp_;
 
         // Q2's fixed-gain common-emitter stage is compressed asymmetrically.
-        const float transistor = AsymmetricClip(tightened * 56.0f, 1.22f, 0.94f);
+        const float transistor = AsymmetricClip(tightened * gate_gain_ * 56.0f, 1.22f, 0.94f);
         const float opamp_gain = 1.0f + 21.3f * distortion_z_;
         const float diode_input = transistor * opamp_gain;
         const float clipped = 0.70f * tanhf(diode_input / 0.70f);
@@ -155,6 +168,13 @@ private:
         return knee * tanhf(sample / knee);
     }
 
+    static float SoftGate(float envelope, float floor, float open) {
+        if (envelope <= floor) return 0.0f;
+        if (envelope >= open) return 1.0f;
+        const float position = (envelope - floor) / (open - floor);
+        return position * position * (3.0f - 2.0f * position);
+    }
+
     static float FlushTiny(float value) { return fabsf(value) < 1.0e-18f ? 0.0f : value; }
 
     float sample_rate_ = 48000.0f;
@@ -166,6 +186,9 @@ private:
     float input_coeff_ = 0.001f, coupling_coeff_ = 0.01f, variable_hp_coeff_ = 0.01f;
     float post_clip_coeff_ = 0.5f, tone_low_coeff_ = 0.03f, tone_high_coeff_ = 0.1f;
     float dc_x1_ = 0.0f, dc_y1_ = 0.0f, dc_r_ = 0.999f;
+    float gate_envelope_ = 0.0f, gate_gain_ = 0.0f;
+    float gate_detector_attack_coeff_ = 0.98f, gate_detector_release_coeff_ = 0.999f;
+    float gate_open_coeff_ = 0.02f, gate_close_coeff_ = 0.002f;
     float scoop_x1_ = 0.0f, scoop_x2_ = 0.0f, scoop_y1_ = 0.0f, scoop_y2_ = 0.0f;
     float scoop_b0_ = 1.0f, scoop_b1_ = 0.0f, scoop_b2_ = 0.0f;
     float scoop_a1_ = 0.0f, scoop_a2_ = 0.0f;

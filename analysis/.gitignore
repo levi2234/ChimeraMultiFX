@@ -3,6 +3,16 @@
 !.gitignore
 !manifest.json
 
+# Keep the repeatable local hardware analysis workflow and authored review.
+!audio_bench/
+audio_bench/runs/
+!audio_bench/README.md
+!audio_bench/requirements.txt
+!audio_bench/run_effect_analysis.py
+!audio_bench/sweep_effect_controls.py
+!audio_bench/build_pedal_assessment.py
+!audio_bench/pedal_assessment.md
+
 # Keep authored effect design records alongside regenerable analysis output.
 !effects/
 !effects/univibe/

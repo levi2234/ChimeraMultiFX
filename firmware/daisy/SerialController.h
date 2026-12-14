@@ -48,7 +48,7 @@
 //   tempo [tap|set <bpm>]                    → read or update the global tempo
 //   looper [status|trigger <track>|clear <track>]
 //   ping                                     → protocol/link test
-//   dfu                                      → reboot into STM32 DFU bootloader
+//   dfu                                      → reboot into Daisy QSPI DFU bootloader
 //   reset                                    → software-reset the Daisy Seed
 //   setpin <pin> <0|1>                       → set GPIO pin high/low
 //

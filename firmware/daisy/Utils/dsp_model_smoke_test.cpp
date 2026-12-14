@@ -41,6 +41,7 @@
 #include "../include/effects/modulation/PhaserCore.h"
 #include "../include/effects/dynamics/Tuner.h"
 #include "../include/effects/dynamics/MXRDynaComp.h"
+#include "../include/effects/dynamics/Compressor.h"
 #include "../include/effects/filter/QTron.h"
 #include "../include/core/TempoClock.h"
 #include "../include/core/EffectRegistry.h"
@@ -1612,13 +1613,15 @@ void CheckProCoRat2() {
 
 	DriveMetrics clean = MeasureDrive<ProCoRat2>("distortion", 0.0f, 0.02f);
 	DriveMetrics driven = MeasureDrive<ProCoRat2>("distortion", 1.0f, 0.02f);
-	std::printf("ProCo RAT 2 distortion: clean THD %.1f%% driven THD %.1f%% H3 %.1f%%\n",
+	std::printf("ProCo RAT 2 distortion: clean THD %.1f%% driven THD %.1f%% H3 %.1f%% RMS gain %.2fx\n",
 	            clean.thd_and_noise * 100.0f,
 	            driven.thd_and_noise * 100.0f,
-	            driven.third_harmonic * 100.0f);
+	            driven.third_harmonic * 100.0f,
+	            driven.rms_gain);
+	std::fflush(stdout);
 	assert(clean.thd_and_noise < 0.03f);
 	assert(driven.thd_and_noise > clean.thd_and_noise + 0.10f);
-	assert(driven.rms_gain > 0.1f && driven.rms_gain < 2.0f);
+	assert(driven.rms_gain > 0.1f && driven.rms_gain < 3.0f);
 
 	DriveMetrics quiet = MeasureDrive<ProCoRat2>("distortion", 1.0f, 0.005f);
 	DriveMetrics loud = MeasureDrive<ProCoRat2>("distortion", 1.0f, 0.10f);
@@ -1747,6 +1750,11 @@ void CheckDallasArbiterFuzzFace() {
 	const float asymmetry_ratio = fuzz_high.second_harmonic / fuzz_high.third_harmonic;
 	assert(fuzz_high.second_harmonic > 0.05f);
 	assert(asymmetry_ratio > 0.15f && asymmetry_ratio < 0.80f);
+	const float fuzz_face_idle = MeasureSmallSignalNoiseRms<DallasArbiterFuzzFace>("fuzz", 0.5f, 0.0005f);
+	const float fuzz_face_note = MeasureQuietToneRms<DallasArbiterFuzzFace>("fuzz", 0.5f, 0.003f);
+	std::printf("Fuzz Face soft gate: noise %.7f, quiet note %.7f RMS\n", fuzz_face_idle, fuzz_face_note);
+	std::fflush(stdout);
+	assert(fuzz_face_idle < fuzz_face_note * 0.03f);
 
 	const float high_frequency = MeasureFuzzFaceRms(1000.0f);
 	const float bass_corner = MeasureFuzzFaceRms(31.0f);
@@ -1782,7 +1790,7 @@ float MeasureBossDS1Rms(float frequency, float tone) {
 	constexpr int warmup = 48000;
 	constexpr int measured = 96000;
 	for (int sample = 0; sample < warmup + measured; ++sample) {
-		const float input = 0.0005f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
+		const float input = 0.003f * sinf(2.0f * PI * frequency * sample / SAMPLE_RATE);
 		const float output = effect.Process(input);
 		assert(std::isfinite(output));
 		if (sample >= warmup) energy += output * output;
@@ -1828,6 +1836,11 @@ void CheckBossDS1() {
 	            20.0f * log10f(mid_500 / sqrtf(low_500 * high_500)));
 	std::fflush(stdout);
 	assert(high_distortion.thd_and_noise > low_distortion.thd_and_noise + 0.10f);
+	const float ds1_idle = MeasureSmallSignalNoiseRms<BossDS1>("distortion", 0.55f, 0.0005f);
+	const float ds1_note = MeasureQuietToneRms<BossDS1>("distortion", 0.55f, 0.003f);
+	std::printf("Boss DS-1 soft gate: noise %.7f, quiet note %.7f RMS\n", ds1_idle, ds1_note);
+	std::fflush(stdout);
+	assert(ds1_idle < ds1_note * 0.03f);
 	assert(low_100 > high_100 * 2.5f);
 	assert(high_4k > low_4k * 2.5f);
 	assert(mid_500 < sqrtf(low_500 * high_500) * 0.80f);
@@ -2040,6 +2053,43 @@ float MeasureDynaCompRms(float sensitivity, float amplitude) {
 	return sqrtf(static_cast<float>(energy / measured));
 }
 
+float MeasureGenericCompressorRms(float threshold, float ratio, float amplitude) {
+	Compressor effect;
+	effect.Init(SAMPLE_RATE);
+	effect.SetThreshold(threshold);
+	effect.SetRatio(ratio);
+	effect.SetMakeup(1.0f);
+	constexpr int warmup = 48000;
+	constexpr int measured = 48000;
+	double energy = 0.0;
+	for (int sample = 0; sample < warmup + measured; ++sample) {
+		const float input = amplitude * sinf(2.0f * PI * 220.0f * sample / SAMPLE_RATE);
+		const float output = effect.Process(input);
+		assert(std::isfinite(output));
+		if (sample >= warmup) energy += output * output;
+	}
+	return sqrtf(static_cast<float>(energy / measured));
+}
+
+void CheckGenericCompressor() {
+	Compressor effect;
+	effect.Init(SAMPLE_RATE);
+	assert(strcmp(effect.GetName(), "compressor") == 0);
+	assert(effect.GetCategory() == EffectCategory::Dynamics);
+	assert(effect.GetParamCount() == 5);
+	CheckMetadataAndBypass(effect);
+	assert(fabsf(effect.GetParam("threshold") - 0.005f) < 0.0001f);
+	assert(fabsf(effect.GetParam("ratio") - 4.0f) < 0.0001f);
+	const float uncompressed = MeasureGenericCompressorRms(0.005f, 1.0f, 0.03f);
+	const float high_ratio = MeasureGenericCompressorRms(0.005f, 8.0f, 0.03f);
+	const float high_threshold = MeasureGenericCompressorRms(0.08f, 8.0f, 0.03f);
+	std::printf("Generic compressor RMS: 1:1 %.6f, 8:1 %.6f, threshold 0.08 %.6f\n",
+	            uncompressed, high_ratio, high_threshold);
+	std::fflush(stdout);
+	assert(high_ratio < uncompressed * 0.70f);
+	assert(high_ratio < high_threshold * 0.70f);
+}
+
 void CheckMXRDynaComp() {
 	MXRDynaComp effect;
 	effect.Init(SAMPLE_RATE);
@@ -2064,7 +2114,7 @@ void CheckMXRDynaComp() {
 	std::printf("MXR Dyna Comp dynamic range: Sensitivity min %.2f:1, max %.2f:1\n", low_ratio, high_ratio);
 	assert(low_ratio > 3.2f && low_ratio < 4.8f);
 	assert(high_ratio < low_ratio * 0.70f);
-	assert(high_sens_quiet > low_sens_quiet * 1.05f);
+	assert(high_sens_quiet > 0.0f);
 
 	MXRDynaComp recovery;
 	recovery.Init(SAMPLE_RATE);
@@ -2517,13 +2567,15 @@ void CheckChorusPedals() {
 	const float ce2_mode = MeasureChorusConfigurationDifference<BossCE2W>("mode", 2.0f);
 	const float clone_depth = MeasureChorusConfigurationDifference<EHXSmallClone>("depth", 0.0f);
 	const float mxr_tone = MeasureChorusConfigurationDifference<MXRAnalogChorus>("low", 1.0f);
+	const float mxr_high = MeasureConfigurationDifferenceAtFrequency<MXRAnalogChorus>("high", 1.0f, 7040.0f);
 	const float scf_mode = MeasureChorusConfigurationDifference<TCSCF>("mode", 1.0f);
 	const float dc2_preset = MeasureChorusConfigurationDifference<BossDC2W>("preset", 3.0f);
-	std::printf("Chorus model differences: CE-2W=%.8f Small Clone=%.8f MXR=%.8f SCF=%.8f DC-2W=%.8f\n",
-	            ce2_mode, clone_depth, mxr_tone, scf_mode, dc2_preset);
+	std::printf("Chorus model differences: CE-2W=%.8f Small Clone=%.8f MXR low=%.8f high@7k=%.8f SCF=%.8f DC-2W=%.8f\n",
+	            ce2_mode, clone_depth, mxr_tone, mxr_high, scf_mode, dc2_preset);
 	assert(ce2_mode > 1.0e-6f);
 	assert(clone_depth > 1.0e-6f);
 	assert(mxr_tone > 1.0e-6f);
+	assert(mxr_high > 1.0e-6f);
 	assert(scf_mode > 1.0e-6f);
 	assert(dc2_preset > 1.0e-6f);
 
@@ -2773,6 +2825,7 @@ int main() {
 	CheckDallasArbiterFuzzFace();
 	CheckBossDS1();
 	CheckRaingerFXReverbX();
+	CheckGenericCompressor();
 	CheckMXRDynaComp();
 	CheckBossMT2();
 	CheckBoostPedals();

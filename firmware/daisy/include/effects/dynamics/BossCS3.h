@@ -68,9 +68,9 @@ public:
     }
 
 private:
-    float AttackSeconds() const { return 0.001f + attack_ * 0.045f; }
+    float AttackSeconds() const { return 0.001f + attack_ * 0.099f; }
     void UpdateTiming() { core_.SetTiming(AttackSeconds(), 0.18f); }
-    void UpdateThreshold() { core_.SetThreshold(0.32f - 0.27f * sustain_); }
+    void UpdateThreshold() { core_.SetThreshold(0.02f * powf(0.06f, sustain_)); }
 
     float sample_rate_ = 48000.0f;
     float level_ = 0.86f, tone_ = 0.55f, attack_ = 0.42f, sustain_ = 0.48f;

@@ -206,24 +206,21 @@ Build dependencies if needed:
 cd deps/libDaisy && make
 cd ../DaisySP && make
 ```
-Enable STM DFU
-```bash
-cd firmware/daisy/Utils
-python enter-dfu.py
-```
-
-
-Flash via STM DFU:
+The Makefile targets `BOOT_QSPI`. Read `README.md` for the distinction
+between the Daisy bootloader's QSPI DFU and the STM32 ROM's internal-flash
+DFU. For normal updates, enter the Daisy bootloader's QSPI DFU, confirm it
+with `dfu-util -l`, then run:
 
 ```bash
+python Utils/enter_dfu.py --port COMx
+dfu-util -l
 make program-dfu
 ```
 
-Flash via ST-Link:
-
-```bash
-make program
-```
+The USB device must expose external QSPI flash at `0x90000000`; STM32 ROM DFU
+cannot upload the QSPI application. Use `make program-boot` only when the
+Daisy bootloader itself needs installing or recovery. `make program` is not
+the upload path for this QSPI application.
 
 VS Code tasks exist for:
 
@@ -241,12 +238,13 @@ Use `build` for normal validation after code changes.
 
 ## DFU Notes
 
-The project currently uses `APP_TYPE ?= BOOT_NONE`, so `program-dfu` writes to internal flash at `0x08000000` and expects STM DFU PID `0483:df11`.
-
-The serial `dfu` command should enter STM ROM DFU mode using:
+The Makefile is configured as `APP_TYPE = BOOT_QSPI`, and `program-dfu`
+writes the application to external QSPI. The serial `dfu` command requests
+the Daisy bootloader's persistent DFU mode using:
 
 ```cpp
-daisy::System::ResetToBootloader(daisy::System::BootloaderMode::STM);
+daisy::System::ResetToBootloader(
+    daisy::System::BootloaderMode::DAISY_INFINITE_TIMEOUT);
 ```
 
 Do not call that reset directly inside `UsbRxCallback()` or directly inside command dispatch called by the USB callback. Request it, return from the callback, then handle reset from the main loop after a short delay so the USB acknowledgement and host disconnect can settle.

@@ -72,6 +72,14 @@ def main():
 
     if response:
         print(response, end="" if response.endswith("\n") else "\n")
+        if response.lstrip().startswith("ERR"):
+            print(
+                "The running Daisy firmware rejected the dfu command. "
+                "Enter the Daisy QSPI bootloader with RESET, then tap BOOT "
+                "during its pulsing-LED window.",
+                file=sys.stderr,
+            )
+            return 2
     else:
         print("dfu command sent; no acknowledgment received before USB handoff")
 

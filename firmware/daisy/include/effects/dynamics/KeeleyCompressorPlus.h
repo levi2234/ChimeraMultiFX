@@ -76,7 +76,7 @@ public:
     }
 
 private:
-    void UpdateThreshold() { core_.SetThreshold(0.30f - 0.25f * sustain_); }
+    void UpdateThreshold() { core_.SetThreshold(0.045f * powf(0.04f, sustain_)); }
     void UpdatePickupTiming() { core_.SetTiming(0.008f, pickup_ < 0.5f ? 0.16f : 0.075f); }
 
     float sample_rate_ = 48000.0f;

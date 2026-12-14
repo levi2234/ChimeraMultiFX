@@ -13,7 +13,7 @@ class Compressor : public Effect {
 public:
     void Init(float sample_rate) override {
         sample_rate_ = sample_rate;
-        threshold_ = 0.3f;   // signal level where compression kicks in
+        threshold_ = threshold_z_ = 0.005f; // calibrated for the measured interface/guitar level
         ratio_     = 4.0f;   // compression ratio (4:1)
         attack_    = 0.01f;  // seconds
         release_   = 0.1f;   // seconds
@@ -34,13 +34,14 @@ public:
         float abs_in = fabsf(in);
         float coeff = abs_in > env_ ? attack_coeff_ : release_coeff_;
         env_ = coeff * env_ + (1.0f - coeff) * abs_in;
+        threshold_z_ += smoothing_coeff_ * (threshold_ - threshold_z_);
 
         // This power law is algebraically equivalent to converting the amount
         // above threshold to decibels, applying the ratio, then converting back.
         // It avoids a log10 plus a second power operation on every active sample.
         float target_gain = 1.0f;
-        if (env_ > threshold_) {
-            target_gain = powf(env_ / threshold_, gain_exponent_);
+        if (env_ > threshold_z_) {
+            target_gain = powf(env_ / threshold_z_, gain_exponent_);
         }
 
         // Serial parameter changes are stepwise. Slewing the final gain and
@@ -75,7 +76,7 @@ public:
     int GetParamCount() const override { return 5; }
     bool GetParamInfo(int index, EffectParamInfo& info) const override {
         switch (index) {
-            case 0: info = {"threshold", "Threshold", "", "float", "linear", 0.0001f, 1.0f, 0.3f, 0.001f}; return true;
+            case 0: info = {"threshold", "Threshold", "", "float", "log", 0.001f, 0.08f, 0.005f, 0.0005f}; return true;
             case 1: info = {"ratio", "Ratio", ":1", "float", "linear", 1.0f, 20.0f, 4.0f, 0.1f}; return true;
             case 2: info = {"attack", "Attack", "s", "float", "log", 0.0001f, 2.0f, 0.01f, 0.0001f}; return true;
             case 3: info = {"release", "Release", "s", "float", "log", 0.0001f, 5.0f, 0.1f, 0.0001f}; return true;
@@ -84,7 +85,7 @@ public:
         }
     }
 
-    void SetThreshold(float t)  { threshold_ = Clamp(t, 0.0001f, 1.0f); }
+    void SetThreshold(float t)  { threshold_ = Clamp(t, 0.001f, 0.08f); }
     void SetRatio(float r)      { ratio_ = Clamp(r, 1.0f, 20.0f); UpdateGainExponent(); }
     void SetAttack(float sec)   { attack_ = Clamp(sec, 0.0001f, 2.0f); UpdateAttackCoeff(); }
     void SetRelease(float sec)  { release_ = Clamp(sec, 0.0001f, 5.0f); UpdateReleaseCoeff(); }
@@ -104,7 +105,7 @@ private:
     }
 
     float sample_rate_;
-    float threshold_, ratio_;
+    float threshold_, threshold_z_, ratio_;
     float attack_, release_;
     float makeup_;
     float env_;

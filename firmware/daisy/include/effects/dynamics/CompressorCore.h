@@ -28,7 +28,10 @@ public:
     }
 
     void SetThreshold(float threshold) {
-        threshold_ = Clamp(threshold, 0.005f, 1.0f);
+        // Instrument level signals can sit below -46 dBFS at the detector.
+        // Keep the shared core's floor low enough for the Sustain controls to
+        // reach that range instead of flattening their lower threshold values.
+        threshold_ = Clamp(threshold, 0.0001f, 1.0f);
     }
 
     float Process(float detector, float ratio) {

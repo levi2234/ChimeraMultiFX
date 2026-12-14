@@ -18,6 +18,11 @@ public:
         volume_z_ = volume_;
         input_lp_ = 0.0f;
         input_coeff_ = Coeff(14.0f);
+        gate_envelope_ = gate_gain_ = 0.0f;
+        gate_detector_attack_coeff_ = expf(-1.0f / (0.0010f * sample_rate_));
+        gate_detector_release_coeff_ = expf(-1.0f / (0.050f * sample_rate_));
+        gate_open_coeff_ = Coeff(220.0f);
+        gate_close_coeff_ = Coeff(18.0f);
         output_x1_ = output_y1_ = 0.0f;
         smooth_coeff_ = Coeff(18.0f);
         output_r_ = expf(-kTwoPi * OutputCutoff(volume_z_) / sample_rate_);
@@ -33,12 +38,20 @@ public:
 
         input_lp_ += input_coeff_ * (in - input_lp_);
         const float guitar_band = in - input_lp_;
+        const float magnitude = fabsf(guitar_band);
+        const float detector_coeff = magnitude > gate_envelope_
+            ? gate_detector_attack_coeff_ : gate_detector_release_coeff_;
+        gate_envelope_ = detector_coeff * gate_envelope_
+                       + (1.0f - detector_coeff) * magnitude;
+        const float gate_target = SoftGate(gate_envelope_, 0.00065f, 0.00180f);
+        const float gate_coeff = gate_target > gate_gain_ ? gate_open_coeff_ : gate_close_coeff_;
+        gate_gain_ += gate_coeff * (gate_target - gate_gain_);
 
         // The 100k global loop restrains Q1 at low Fuzz; the emitter pot and
         // its 20uF bypass progressively let Q2 run with more gain clockwise.
         const float loop_release = 0.40f + 0.60f * fuzz_z_;
         const float q1_gain = (8.0f + 2.0f * fuzz_z_) * loop_release;
-        const float q1 = AsymmetricClip(guitar_band * q1_gain, 0.42f, 0.25f);
+        const float q1 = AsymmetricClip(guitar_band * gate_gain_ * q1_gain, 0.42f, 0.25f);
         const float fuzz_squared = fuzz_z_ * fuzz_z_;
         const float q2_gain = 1.0f + 28.0f * fuzz_squared * fuzz_squared;
         const float q2 = AsymmetricClip(q1 * q2_gain, 0.28f, 0.20f);
@@ -99,6 +112,13 @@ private:
         return 31.0f + 129.0f * closed * closed;
     }
 
+    static float SoftGate(float envelope, float floor, float open) {
+        if (envelope <= floor) return 0.0f;
+        if (envelope >= open) return 1.0f;
+        const float position = (envelope - floor) / (open - floor);
+        return position * position * (3.0f - 2.0f * position);
+    }
+
     static float AsymmetricClip(float sample, float positive_knee, float negative_knee) {
         const float knee = sample >= 0.0f ? positive_knee : negative_knee;
         return knee * tanhf(sample / knee);
@@ -115,6 +135,9 @@ private:
     float volume_z_ = 0.70f;
     float input_lp_ = 0.0f;
     float input_coeff_ = 0.001f;
+    float gate_envelope_ = 0.0f, gate_gain_ = 0.0f;
+    float gate_detector_attack_coeff_ = 0.98f, gate_detector_release_coeff_ = 0.999f;
+    float gate_open_coeff_ = 0.02f, gate_close_coeff_ = 0.002f;
     float output_x1_ = 0.0f;
     float output_y1_ = 0.0f;
     float output_r_ = 0.99f;

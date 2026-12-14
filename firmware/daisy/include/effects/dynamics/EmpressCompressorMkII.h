@@ -28,7 +28,10 @@ public:
         UpdateDetectorCoefficient();
         core_.Init(sample_rate_, attack_ms_ * 0.001f, release_ms_ * 0.001f);
         UpdateTiming();
-        core_.SetThreshold(0.105f);
+        // The interface-level loop feeds a lower normalized level than the
+        // previous threshold allowed, leaving the ratio and timing controls
+        // dormant at their defaults. Set the threshold for an instrument input.
+        core_.SetThreshold(0.0015f);
     }
 
     float Process(float in) override {
