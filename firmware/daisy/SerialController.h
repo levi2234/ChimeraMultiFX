@@ -142,7 +142,7 @@ public:
 
     using StorageRefreshCallback = void (*)();
     using StorageFormatCallback = void (*)();
-    using ExpressionReadCallback = float (*)();
+    using ExpressionReadCallback = float (*)(uint8_t);
 
     void SetExpressionReadCallback(ExpressionReadCallback callback) {
         expression_read_callback_ = callback;
@@ -341,7 +341,7 @@ private:
         else if (strcmp(tokens[0], "getpin") == 0)  CmdGetPin(tokens, n);
         else if (strcmp(tokens[0], "cpu_usage") == 0)  CmdCpuUsage();
         else if (strcmp(tokens[0], "audio_rate") == 0) CmdAudioRate();
-        else if (strcmp(tokens[0], "expression") == 0) CmdExpression();
+        else if (strcmp(tokens[0], "expression") == 0) CmdExpression(tokens, n);
         else if (strcmp(tokens[0], "tempo") == 0) CmdTempo(tokens, n);
         else if (strcmp(tokens[0], "looper") == 0) CmdLooper(tokens, n);
         else if (strcmp(tokens[0], "storage") == 0) CmdStorage(tokens, n);
@@ -513,12 +513,31 @@ private:
         return false;
     }
 
+    bool ContinuousParamInfo(Effect* fx, const char* name, EffectParamInfo& info) {
+        if (!fx || !name) return false;
+        for (int index = 0; index < fx->GetParamCount(); ++index) {
+            if (fx->GetParamInfo(index, info) && strcmp(info.name, name) == 0) {
+                return info.kind && strcmp(info.kind, "float") == 0 && info.max > info.min;
+            }
+        }
+        return false;
+    }
+
     void CmdValidate(char** t, int n) {
         if (n < 4) { Reply("ERR usage: validate <lane> <slot> enabled|param [name]\n"); return; }
         int lane = atoi(t[1]);
         int slot = atoi(t[2]);
         if (!ValidLane(lane) || !ValidSlot(lane, slot)) return;
         if (strcmp(t[3], "enabled") == 0) { Reply("OK valid action\n"); return; }
+        if (strcmp(t[3], "expression") == 0 && n >= 5) {
+            EffectParamInfo info;
+            if (!ContinuousParamInfo(router_->lanes[lane].slots[slot], t[4], info)) {
+                Reply("ERR parameter is not continuous: %s\n", t[4]);
+                return;
+            }
+            Reply("OK valid expression parameter\n");
+            return;
+        }
         if (strcmp(t[3], "param") != 0 || n < 5) {
             Reply("ERR usage: validate <lane> <slot> enabled|param [name]\n");
             return;
@@ -987,25 +1006,140 @@ private:
         Reply("CPU Usage: %u.%02u%%\n", usage / 100, usage % 100);
     }
 
-    void CmdExpression() {
+    void CmdExpression(char** t, int n) {
+        if (n == 2 && strcmp(t[1], "values") == 0) {
+            int pos = 0;
+            int emitted = 0;
+            Append(json_buf_, JSON_BUF_LEN, pos, "{\"values\":[");
+            for (int index = 0; index < router_->ExpressionAssignmentCount(); ++index) {
+                Router::ExpressionAssignment assignment;
+                if (!router_->ExpressionAssignmentAt(index, assignment)
+                    || assignment.lane >= Router::MAX_LANES
+                    || assignment.slot >= router_->lanes[assignment.lane].count) continue;
+                Effect* effect = router_->lanes[assignment.lane].slots[assignment.slot];
+                if (emitted++ > 0) Append(json_buf_, JSON_BUF_LEN, pos, ",");
+                Append(json_buf_, JSON_BUF_LEN, pos,
+                       "{\"pedal\":%u,\"lane\":%u,\"slot\":%u,\"parameter\":\"%s\",\"value\":",
+                       assignment.pedal, assignment.lane, assignment.slot, assignment.parameter);
+                AppendFloat(json_buf_, JSON_BUF_LEN, pos, effect->GetParam(assignment.parameter), 4);
+                Append(json_buf_, JSON_BUF_LEN, pos, "}");
+            }
+            Append(json_buf_, JSON_BUF_LEN, pos, "]}\n");
+            SendBuffer(json_buf_, pos);
+            return;
+        }
+        if (n > 1) {
+            if (strcmp(t[1], "reset") == 0 && n == 2) {
+                {
+                    daisy::ScopedIrqBlocker block;
+                    router_->ClearExpressionAssignments();
+                    for (int pedal = 0; pedal < Router::EXPRESSION_PEDALS; ++pedal) {
+                        router_->ClearExpressionCalibration(pedal);
+                    }
+                }
+                Reply("OK expression configuration reset\n");
+                return;
+            }
+            if (strcmp(t[1], "calibrate") == 0 && n == 5) {
+                const int pedal = ParseInteger(t[2]);
+                const float heel = ParseFloat(t[3]);
+                const float toe = ParseFloat(t[4]);
+                if (pedal < 0 || pedal >= Router::EXPRESSION_PEDALS
+                    || !std::isfinite(heel) || !std::isfinite(toe)) {
+                    Reply("ERR invalid expression calibration\n");
+                    return;
+                }
+                bool calibrated;
+                {
+                    daisy::ScopedIrqBlocker block;
+                    calibrated = router_->SetExpressionCalibration(pedal, heel, toe);
+                }
+                if (!calibrated) {
+                    Reply("ERR expression heel and toe must be in range and distinct\n");
+                    return;
+                }
+                Reply("OK expression %d calibrated\n", pedal + 1);
+                return;
+            }
+            if (strcmp(t[1], "clearcal") == 0 && n == 3) {
+                const int pedal = ParseInteger(t[2]);
+                if (pedal < 0 || pedal >= Router::EXPRESSION_PEDALS) {
+                    Reply("ERR invalid expression pedal\n");
+                    return;
+                }
+                {
+                    daisy::ScopedIrqBlocker block;
+                    router_->ClearExpressionCalibration(pedal);
+                }
+                Reply("OK expression %d calibration cleared\n", pedal + 1);
+                return;
+            }
+            if (strcmp(t[1], "clear") == 0 && n == 2) {
+                {
+                    daisy::ScopedIrqBlocker block;
+                    router_->ClearExpressionAssignments();
+                }
+                Reply("OK expression assignments cleared\n");
+                return;
+            }
+            const bool assigning = strcmp(t[1], "assign") == 0;
+            const bool unassigning = strcmp(t[1], "unassign") == 0;
+            if ((assigning || unassigning) && n == 6) {
+                const int pedal = ParseInteger(t[2]);
+                const int lane = ParseInteger(t[3]);
+                const int slot = ParseInteger(t[4]);
+                if (pedal < 0 || pedal >= Router::EXPRESSION_PEDALS
+                    || lane < 0 || lane >= Router::MAX_LANES
+                    || slot < 0 || slot >= Router::MAX_SLOTS) {
+                    Reply("ERR invalid expression assignment target\n");
+                    return;
+                }
+                bool changed;
+                {
+                    daisy::ScopedIrqBlocker block;
+                    changed = assigning
+                        ? router_->AssignExpression(pedal, lane, slot, t[5])
+                        : router_->UnassignExpression(pedal, lane, slot, t[5]);
+                }
+                if (!changed) {
+                    Reply("ERR invalid expression assignment\n");
+                    return;
+                }
+                Reply("OK expression %s pedal %d target %d:%d %s\n",
+                      assigning ? "assigned" : "unassigned", pedal + 1, lane, slot, t[5]);
+                return;
+            }
+            Reply("ERR usage: expression [assign|unassign <pedal> <lane> <slot> <param>|calibrate <pedal> <heel> <toe>|clearcal <pedal>|clear|reset]\n");
+            return;
+        }
+
         if (expression_read_callback_ == nullptr) {
             Reply("ERR expression ADC unavailable\n");
             return;
         }
-        float raw = expression_read_callback_();
-        if (!std::isfinite(raw)) {
-            Reply("ERR invalid expression ADC reading\n");
-            return;
-        }
-        if (raw < 0.0f) raw = 0.0f;
-        if (raw > 1.0f) raw = 1.0f;
-        uint32_t counts = static_cast<uint32_t>(raw * 65536.0f);
-        if (counts > 65535u) counts = 65535u;
         int pos = 0;
-        Append(json_buf_, JSON_BUF_LEN, pos, "{\"raw\":");
-        AppendFloat(json_buf_, JSON_BUF_LEN, pos, raw, 6);
-        Append(json_buf_, JSON_BUF_LEN, pos, ",\"adc\":%lu}\n",
-               static_cast<unsigned long>(counts));
+        Append(json_buf_, JSON_BUF_LEN, pos, "{\"pedals\":[");
+        for (int pedal = 0; pedal < Router::EXPRESSION_PEDALS; ++pedal) {
+            float raw = expression_read_callback_(static_cast<uint8_t>(pedal));
+            if (!std::isfinite(raw)) raw = 0.0f;
+            if (raw < 0.0f) raw = 0.0f;
+            if (raw > 1.0f) raw = 1.0f;
+            uint32_t counts = static_cast<uint32_t>(raw * 65536.0f);
+            if (counts > 65535u) counts = 65535u;
+            if (pedal > 0) Append(json_buf_, JSON_BUF_LEN, pos, ",");
+            Append(json_buf_, JSON_BUF_LEN, pos, "{\"pedal\":%d,\"raw\":", pedal);
+            AppendFloat(json_buf_, JSON_BUF_LEN, pos, raw, 6);
+            Append(json_buf_, JSON_BUF_LEN, pos, ",\"adc\":%lu}", static_cast<unsigned long>(counts));
+        }
+        Append(json_buf_, JSON_BUF_LEN, pos, "],\"raw\":");
+        float first_raw = expression_read_callback_(0);
+        if (!std::isfinite(first_raw)) first_raw = 0.0f;
+        if (first_raw < 0.0f) first_raw = 0.0f;
+        if (first_raw > 1.0f) first_raw = 1.0f;
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, first_raw, 6);
+        const uint32_t first_counts = first_raw >= 1.0f ? 65535u : static_cast<uint32_t>(first_raw * 65536.0f);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"adc\":%lu", static_cast<unsigned long>(first_counts));
+        Append(json_buf_, JSON_BUF_LEN, pos, "}\n");
         SendBuffer(json_buf_, pos);
     }
 
@@ -1211,6 +1345,21 @@ private:
 
     bool ParseBool(const char* s) {
         return strcmp(s, "true") == 0 || strcmp(s, "on") == 0;
+    }
+
+    int ParseInteger(const char* value) {
+        if (!value || *value == '\0') return -1;
+        char* end = nullptr;
+        const long parsed = strtol(value, &end, 10);
+        if (!end || *end != '\0' || parsed < 0 || parsed > 2147483647L) return -1;
+        return static_cast<int>(parsed);
+    }
+
+    float ParseFloat(const char* value) {
+        if (!value || *value == '\0') return NAN;
+        char* end = nullptr;
+        const float parsed = strtof(value, &end);
+        return end && *end == '\0' ? parsed : NAN;
     }
 
     int Tokenize(char* str, char** tokens, int max) {

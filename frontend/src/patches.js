@@ -1,4 +1,42 @@
 const PATCH_STORAGE_KEY = 'chimera.effect-patches.v1';
+const MAX_PATCH_EXPRESSION_ASSIGNMENTS = 32;
+
+export function isValidExpressionAssignments(assignments) {
+  if (!Array.isArray(assignments) || assignments.length > MAX_PATCH_EXPRESSION_ASSIGNMENTS) return false;
+  const targets = new Set();
+  return assignments.every((assignment) => {
+    if (!assignment || !Number.isInteger(assignment.pedal)
+      || assignment.pedal < 0 || assignment.pedal > 1
+      || !Number.isInteger(assignment.lane) || assignment.lane < 0 || assignment.lane > 3
+      || !Number.isInteger(assignment.slot) || assignment.slot < 0 || assignment.slot > 7
+      || typeof assignment.parameter !== 'string' || !/^[A-Za-z0-9_]{1,23}$/.test(assignment.parameter)) return false;
+    const target = `${assignment.lane}:${assignment.slot}:${assignment.parameter}`;
+    if (targets.has(target)) return false;
+    targets.add(target);
+    return true;
+  });
+}
+
+export function expressionAssignmentsForBoard(assignments, lanes) {
+  if (!Array.isArray(assignments)) return [];
+  return assignments.filter((assignment) => {
+    const lane = lanes?.[Number(assignment.lane)];
+    const effect = lane?.effects?.find((item) => Number(item.slot) === Number(assignment.slot))
+      || lane?.effects?.[Number(assignment.slot)];
+    return effect && Object.hasOwn(effect.params || {}, assignment.parameter);
+  }).map((assignment) => ({
+    pedal: Number(assignment.pedal),
+    lane: Number(assignment.lane),
+    slot: Number(assignment.slot),
+    parameter: assignment.parameter,
+  })).filter((assignment) => isValidExpressionAssignments([assignment]));
+}
+
+export function expressionAssignmentSignature(assignments) {
+  return (assignments || []).map(({ pedal, lane, slot, parameter }) => (
+    `${Number(pedal)}:${Number(lane)}:${Number(slot)}:${parameter}`
+  )).sort().join('|');
+}
 
 export function readEffectPatches() {
   try {
@@ -9,7 +47,9 @@ export function readEffectPatches() {
       && typeof patch.name === 'string'
       && typeof patch.board === 'string'
       && typeof patch.mask === 'string'
-      && /^[0-9a-f]{8}$/i.test(patch.mask));
+      && /^[0-9a-f]{8}$/i.test(patch.mask)
+      && (patch.expression_assignments === undefined
+        || isValidExpressionAssignments(patch.expression_assignments)));
   } catch {
     return [];
   }

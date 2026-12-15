@@ -1,8 +1,8 @@
 const SYSTEM_REQUEST_TIMEOUT_MS = 3000;
 
-async function requestApi(path, options = {}) {
+async function requestApi(path, options = {}, timeoutMs = SYSTEM_REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), SYSTEM_REQUEST_TIMEOUT_MS);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`/api/v1${path}`, {
       cache: 'no-store',
@@ -35,6 +35,47 @@ export function restartEsp32() {
 
 export function getFootswitches() {
   return requestApi('/footswitches');
+}
+
+export function getExpressionConfiguration() {
+  return requestApi('/expressions');
+}
+
+export function syncExpressionConfiguration() {
+  return requestApi('/expressions/sync', { method: 'POST' }, 15000);
+}
+
+export function saveExpressionPatch(patchKey, assignments) {
+  return requestApi(`/expressions/patch?${new URLSearchParams({ patch_key: patchKey })}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ assignments }),
+  });
+}
+
+export function deleteExpressionPatch(patchKey) {
+  return requestApi(`/expressions/patch?${new URLSearchParams({ patch_key: patchKey })}`, { method: 'DELETE' });
+}
+
+function expressionTarget(pedal, lane, slot, parameter) {
+  return new URLSearchParams({ pedal, lane, slot, parameter });
+}
+
+export function assignExpression(pedal, lane, slot, parameter) {
+  return requestApi(`/expressions/assign?${expressionTarget(pedal, lane, slot, parameter)}`, { method: 'POST' });
+}
+
+export function unassignExpression(pedal, lane, slot, parameter) {
+  return requestApi(`/expressions/assign?${expressionTarget(pedal, lane, slot, parameter)}`, { method: 'DELETE' });
+}
+
+export function saveExpressionCalibration(pedal, heel, toe) {
+  const parameters = new URLSearchParams({ pedal, heel, toe });
+  return requestApi(`/expressions/calibration?${parameters}`, { method: 'POST' });
+}
+
+export function clearExpressionCalibration(pedal) {
+  return requestApi(`/expressions/calibration?${new URLSearchParams({ pedal })}`, { method: 'DELETE' });
 }
 
 function footswitchParameters(button, laneOrAction, slot) {

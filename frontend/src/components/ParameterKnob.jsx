@@ -123,7 +123,7 @@ function ParameterSwitch({ name, value, info, onCommit, footswitchAction, footsw
   );
 }
 
-export function ParameterKnob({ name, value, info, onCommit, footswitchAction, footswitches, onFootswitchLearn, onFootswitchUnassign }) {
+export function ParameterKnob({ name, value, info, onCommit, footswitchAction, footswitches, expressions, onExpressionAssign, onExpressionUnassign, onFootswitchLearn, onFootswitchUnassign }) {
   if (info.type === 'toggle' || info.type === 'switch' || info.type === 'enum') {
     return (
       <ParameterSwitch
@@ -146,6 +146,13 @@ export function ParameterKnob({ name, value, info, onCommit, footswitchAction, f
   const turn = -135 + position * 270;
   const safePosition = Number.isFinite(position) ? position : 0;
   const level = Math.round(safePosition * 1000);
+  const continuous = info.type === 'float' && Number(info.max) > Number(info.min);
+  const expressionTargets = continuous ? (expressions?.assignments || []).filter((assignment) => (
+    assignment.lane === footswitchAction?.lane
+      && assignment.slot === footswitchAction?.slot
+      && assignment.parameter === name
+  )) : [];
+  const expressionAssignment = expressionTargets[0];
 
   const setValueFromPosition = (nextPosition) => {
     const clampedPosition = Math.min(1, Math.max(0, nextPosition));
@@ -218,6 +225,32 @@ export function ParameterKnob({ name, value, info, onCommit, footswitchAction, f
         aria-label={info.label || name}
       />
       <output class="parameter-value">{format(localValue, info)}</output>
+      {continuous && footswitchAction && (
+        <span class="parameter-expression" role="group" aria-label={`Expression pedal assignment for ${info.label || name}`}>
+          {expressionAssignment ? (
+            <button
+              type="button"
+              class="parameter-expression-chip"
+              onClick={() => onExpressionUnassign?.(expressionAssignment.pedal, footswitchAction.lane, footswitchAction.slot, name)}
+              aria-label={`Remove expression ${expressionAssignment.pedal + 1} from ${info.label || name}`}
+              title="Remove expression assignment"
+            >
+              EXP {expressionAssignment.pedal + 1} ×
+            </button>
+          ) : [0, 1].map((pedal) => (
+            <button
+              type="button"
+              class="parameter-expression-add"
+              key={pedal}
+              onClick={() => onExpressionAssign?.(pedal, footswitchAction.lane, footswitchAction.slot, name)}
+              aria-label={`Assign expression ${pedal + 1} to ${info.label || name}`}
+              title={`Assign Expression ${pedal + 1}`}
+            >
+              + EXP {pedal + 1}
+            </button>
+          ))}
+        </span>
+      )}
     </label>
   );
 }

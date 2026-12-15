@@ -2,6 +2,7 @@
 #include "Effect.h"
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 // ============================================================
 // Router — Multi-lane parallel signal routing
@@ -39,6 +40,16 @@ class Router {
 public:
     static constexpr int MAX_LANES = 4;
     static constexpr int MAX_SLOTS = 8;
+    static constexpr int EXPRESSION_PEDALS = 2;
+    static constexpr int MAX_EXPRESSION_ASSIGNMENTS = 32;
+    static constexpr int EXPRESSION_PARAMETER_LENGTH = 24;
+
+    struct ExpressionAssignment {
+        uint8_t pedal = 0;
+        uint8_t lane = 0;
+        uint8_t slot = 0;
+        char parameter[EXPRESSION_PARAMETER_LENGTH] = {};
+    };
 
     struct Lane {
         Effect*      slots[MAX_SLOTS] = {};
@@ -190,11 +201,142 @@ public:
         input_level_smoothing_coeff_ = sample_rate > 0.0f
             ? 1.0f - expf(-1.0f / (sample_rate * 0.02f))
             : 1.0f;
+        expression_smoothing_coeff_ = sample_rate > 0.0f
+            ? 1.0f - expf(-1.0f / (sample_rate * 0.01f))
+            : 1.0f;
         for (int r = 0; r < MAX_LANES; r++) {
             for (int i = 0; i < lanes[r].count; i++) {
                 lanes[r].slots[i]->Init(sample_rate);
             }
                 lanes[r].RebuildEnabledSlots();
+        }
+    }
+
+    bool SetExpressionCalibration(int pedal, float heel, float toe) {
+        if (pedal < 0 || pedal >= EXPRESSION_PEDALS || !std::isfinite(heel)
+            || !std::isfinite(toe) || heel < 0.0f || heel > 1.0f
+            || toe < 0.0f || toe > 1.0f || fabsf(toe - heel) < 0.015f) return false;
+        expression_heel_[pedal] = heel;
+        expression_toe_[pedal] = toe;
+        expression_calibrated_[pedal] = true;
+        return true;
+    }
+
+    bool ClearExpressionCalibration(int pedal) {
+        if (pedal < 0 || pedal >= EXPRESSION_PEDALS) return false;
+        expression_heel_[pedal] = 0.0f;
+        expression_toe_[pedal] = 1.0f;
+        expression_calibrated_[pedal] = false;
+        return true;
+    }
+
+    bool IsExpressionCalibrated(int pedal) const {
+        return pedal >= 0 && pedal < EXPRESSION_PEDALS && expression_calibrated_[pedal];
+    }
+
+    float ExpressionHeel(int pedal) const {
+        return pedal >= 0 && pedal < EXPRESSION_PEDALS ? expression_heel_[pedal] : 0.0f;
+    }
+
+    float ExpressionToe(int pedal) const {
+        return pedal >= 0 && pedal < EXPRESSION_PEDALS ? expression_toe_[pedal] : 1.0f;
+    }
+
+    bool ClearExpressionAssignments() {
+        expression_assignment_count_ = 0;
+        return true;
+    }
+
+    bool AssignExpression(int pedal, int lane, int slot, const char* parameter) {
+        if (pedal < 0 || pedal >= EXPRESSION_PEDALS || !ValidEffectAddress(lane, slot)
+            || !IsContinuousParameter(lanes[lane].slots[slot], parameter)) return false;
+        for (int index = 0; index < expression_assignment_count_; ++index) {
+            ExpressionAssignment& assignment = expression_assignments_[index];
+            if (assignment.lane == lane && assignment.slot == slot
+                && strcmp(assignment.parameter, parameter) == 0) {
+                assignment.pedal = static_cast<uint8_t>(pedal);
+                return true;
+            }
+        }
+        if (expression_assignment_count_ >= MAX_EXPRESSION_ASSIGNMENTS
+            || !parameter || strlen(parameter) >= EXPRESSION_PARAMETER_LENGTH) return false;
+        ExpressionAssignment& assignment = expression_assignments_[expression_assignment_count_++];
+        assignment.pedal = static_cast<uint8_t>(pedal);
+        assignment.lane = static_cast<uint8_t>(lane);
+        assignment.slot = static_cast<uint8_t>(slot);
+        strncpy(assignment.parameter, parameter, sizeof(assignment.parameter) - 1);
+        assignment.parameter[sizeof(assignment.parameter) - 1] = '\0';
+        return true;
+    }
+
+    bool UnassignExpression(int pedal, int lane, int slot, const char* parameter) {
+        if (pedal < 0 || pedal >= EXPRESSION_PEDALS || lane < 0 || lane >= MAX_LANES
+            || slot < 0 || slot >= MAX_SLOTS || !parameter) return false;
+        for (int index = 0; index < expression_assignment_count_; ++index) {
+            const ExpressionAssignment& assignment = expression_assignments_[index];
+            if (assignment.pedal != pedal || assignment.lane != lane || assignment.slot != slot
+                || strcmp(assignment.parameter, parameter) != 0) continue;
+            for (int move = index; move < expression_assignment_count_ - 1; ++move) {
+                expression_assignments_[move] = expression_assignments_[move + 1];
+            }
+            expression_assignments_[--expression_assignment_count_] = {};
+            return true;
+        }
+        // DELETE is idempotent: persisted targets can be temporarily absent
+        // while a preset is being rebuilt or an effect is being moved.
+        return true;
+    }
+
+    int ExpressionAssignmentCount() const { return expression_assignment_count_; }
+
+    bool ExpressionAssignmentAt(int index, ExpressionAssignment& assignment) const {
+        if (index < 0 || index >= expression_assignment_count_) return false;
+        assignment = expression_assignments_[index];
+        return true;
+    }
+
+    void UpdateExpressionControls(float raw1, float raw2, size_t block_size) {
+        if (expression_assignment_count_ == 0) return;
+        const float raw[EXPRESSION_PEDALS] = {Clamp01(raw1), Clamp01(raw2)};
+        const float smoothing = block_size > 0
+            ? 1.0f - powf(1.0f - expression_smoothing_coeff_, static_cast<float>(block_size))
+            : 1.0f;
+        float positions[EXPRESSION_PEDALS];
+        for (int pedal = 0; pedal < EXPRESSION_PEDALS; ++pedal) {
+            const float heel = expression_calibrated_[pedal] ? expression_heel_[pedal] : 0.0f;
+            const float toe = expression_calibrated_[pedal] ? expression_toe_[pedal] : 1.0f;
+            const float target = Clamp01((raw[pedal] - heel) / (toe - heel));
+            if (!expression_position_initialized_[pedal]) {
+                expression_position_smoothed_[pedal] = target;
+                expression_position_initialized_[pedal] = true;
+            } else {
+                expression_position_smoothed_[pedal] += smoothing
+                    * (target - expression_position_smoothed_[pedal]);
+            }
+            positions[pedal] = expression_position_smoothed_[pedal];
+        }
+
+        for (int index = 0; index < expression_assignment_count_; ++index) {
+            const ExpressionAssignment& assignment = expression_assignments_[index];
+            if (!ValidEffectAddress(assignment.lane, assignment.slot)) continue;
+            Effect* effect = lanes[assignment.lane].slots[assignment.slot];
+            EffectParamInfo info;
+            if (!FindContinuousParameter(effect, assignment.parameter, info)) continue;
+            const float position = positions[assignment.pedal];
+            float value;
+            if (strcmp(info.scale, "log") == 0 && info.min > 0.0f) {
+                value = info.min * powf(info.max / info.min, position);
+            } else if (strcmp(info.scale, "log") == 0) {
+                constexpr float log_curve = 4.0f;
+                const float curved = expm1f(position * log_curve) / expm1f(log_curve);
+                value = info.min + (info.max - info.min) * curved;
+            } else {
+                value = info.min + (info.max - info.min) * position;
+            }
+            if (info.step > 0.0f) value = info.min + roundf((value - info.min) / info.step) * info.step;
+            if (value < info.min) value = info.min;
+            if (value > info.max) value = info.max;
+            effect->SetParam(assignment.parameter, value);
         }
     }
 
@@ -315,6 +457,34 @@ public:
 
 private:
     float input_level_smoothing_coeff_ = 0.001f;
+    float expression_smoothing_coeff_ = 0.01f;
+    float expression_heel_[EXPRESSION_PEDALS] = {0.0f, 0.0f};
+    float expression_toe_[EXPRESSION_PEDALS] = {1.0f, 1.0f};
+    float expression_position_smoothed_[EXPRESSION_PEDALS] = {};
+    bool expression_calibrated_[EXPRESSION_PEDALS] = {};
+    bool expression_position_initialized_[EXPRESSION_PEDALS] = {};
+    ExpressionAssignment expression_assignments_[MAX_EXPRESSION_ASSIGNMENTS] = {};
+    int expression_assignment_count_ = 0;
+
+    static float Clamp01(float value) {
+        if (!std::isfinite(value)) return 0.0f;
+        return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+    }
+
+    static bool FindContinuousParameter(Effect* effect, const char* name, EffectParamInfo& info) {
+        if (!effect || !name) return false;
+        for (int index = 0; index < effect->GetParamCount(); ++index) {
+            if (effect->GetParamInfo(index, info) && strcmp(info.name, name) == 0) {
+                return info.kind && strcmp(info.kind, "float") == 0 && info.max > info.min;
+            }
+        }
+        return false;
+    }
+
+    static bool IsContinuousParameter(Effect* effect, const char* name) {
+        EffectParamInfo info;
+        return FindContinuousParameter(effect, name, info);
+    }
 
     float ApplyInputLevel(Lane& lane, float signal) {
         lane.input_level_smoothed += input_level_smoothing_coeff_

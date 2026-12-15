@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getSystemStatus, restartDaisy, restartEsp32 } from '../../protocol/SystemApi.js';
-import { loadExpressionCalibration, saveExpressionCalibration } from '../../expressionCalibration.js';
+import { loadExpressionCalibration } from '../../expressionCalibration.js';
 import { Sheet, SheetCloseButton } from './Sheet.jsx';
 
 function SettingsCategoryIcon({ type }) {
@@ -68,6 +68,16 @@ function PreferenceSelect({ label, value, options, onChange }) {
 }
 
 const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+const EXPRESSION_DRAFTS_KEY = 'chimera.expression.calibration.v2';
+
+function loadCalibrationDrafts() {
+  const empty = { heel: null, toe: null };
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(EXPRESSION_DRAFTS_KEY) || 'null');
+    if (Array.isArray(saved)) return [saved[0] || empty, saved[1] || empty];
+  } catch { /* Use the existing first-pedal calibration as the migration source. */ }
+  return [loadExpressionCalibration(), empty];
+}
 
 export function SettingsSheet({
   connection,
@@ -75,6 +85,9 @@ export function SettingsSheet({
   sampleRate,
   cpuUsage,
   onExpressionRead,
+  expressions,
+  onExpressionCalibration,
+  onExpressionCalibrationReset,
   uiPreferences,
   onUiPreference,
   onDaisyReconnect,
@@ -85,10 +98,11 @@ export function SettingsSheet({
   const [system, setSystem] = useState(null);
   const [systemError, setSystemError] = useState('');
   const [action, setAction] = useState('');
-  const [expressionReading, setExpressionReading] = useState(null);
+  const [expressionReadings, setExpressionReadings] = useState([null, null]);
   const [expressionError, setExpressionError] = useState('');
-  const [expressionCalibration, setExpressionCalibration] = useState(loadExpressionCalibration);
+  const [calibrationDrafts, setCalibrationDrafts] = useState(loadCalibrationDrafts);
   const [calibrationMessage, setCalibrationMessage] = useState('');
+  const calibrationMigrationDone = useRef(false);
 
   const refreshSystem = async () => {
     try {
@@ -114,10 +128,18 @@ export function SettingsSheet({
     const poll = async () => {
       try {
         const reading = await onExpressionRead();
-        const raw = Number(reading?.raw);
-        if (!Number.isFinite(raw)) throw new Error('Expression reading unavailable');
+        const readings = Array.isArray(reading?.pedals)
+          ? reading.pedals
+          : [{ pedal: 0, raw: reading?.raw, adc: reading?.adc }];
+        if (!readings.some((item) => Number.isFinite(Number(item.raw)))) throw new Error('Expression reading unavailable');
         if (active) {
-          setExpressionReading({ raw: Math.max(0, Math.min(1, raw)), adc: Number(reading.adc) });
+          setExpressionReadings(Array.from({ length: 2 }, (_, pedal) => {
+            const item = readings.find((candidate) => Number(candidate.pedal) === pedal);
+            const raw = Number(item?.raw);
+            return Number.isFinite(raw)
+              ? { raw: Math.max(0, Math.min(1, raw)), adc: Number(item.adc) }
+              : null;
+          }));
           setExpressionError('');
         }
       } catch (problem) {
@@ -129,24 +151,68 @@ export function SettingsSheet({
     return () => { active = false; window.clearTimeout(timer); };
   }, [selectedSection, onExpressionRead]);
 
-  const saveCalibration = (next) => {
-    const saved = saveExpressionCalibration(next);
-    setExpressionCalibration(saved);
-    setCalibrationMessage('Calibration stored in this browser');
+  useEffect(() => {
+    if (!daisyOnline || !expressions?.calibrations?.length || calibrationMigrationDone.current) return;
+    calibrationMigrationDone.current = true;
+    const firstCalibration = expressions.calibrations.find((item) => item.pedal === 0);
+    const legacy = calibrationDrafts[0];
+    if (!firstCalibration?.configured && Number.isFinite(legacy?.heel) && Number.isFinite(legacy?.toe)
+      && Math.abs(legacy.toe - legacy.heel) >= 0.015) {
+      onExpressionCalibration?.(0, legacy.heel, legacy.toe)
+        .then(() => setCalibrationMessage('Expression 1 calibration restored'))
+        .catch(() => {});
+    }
+  }, [daisyOnline, expressions?.calibrations, calibrationDrafts, onExpressionCalibration]);
+
+  useEffect(() => {
+    if (!expressions?.calibrations?.length) return;
+    setCalibrationDrafts((current) => {
+      const next = [...current];
+      expressions.calibrations.forEach((calibration) => {
+        if (calibration.configured) next[calibration.pedal] = { heel: calibration.heel, toe: calibration.toe };
+        else if (next[calibration.pedal] === undefined) next[calibration.pedal] = { heel: null, toe: null };
+      });
+      return next;
+    });
+  }, [expressions?.calibrations]);
+
+  const saveCalibrationDrafts = (next) => {
+    setCalibrationDrafts(next);
+    window.localStorage.setItem(EXPRESSION_DRAFTS_KEY, JSON.stringify(next));
   };
-  const captureExpressionEnd = (end) => {
-    if (!Number.isFinite(expressionReading?.raw)) return;
-    const next = { ...expressionCalibration, [end]: expressionReading.raw };
+  const captureExpressionEnd = async (pedal, end) => {
+    const raw = expressionReadings[pedal]?.raw;
+    if (!Number.isFinite(raw)) return;
+    const next = { ...calibrationDrafts[pedal], [end]: raw };
     const other = end === 'heel' ? 'toe' : 'heel';
     if (Number.isFinite(next[other]) && Math.abs(next.heel - next.toe) < 0.015) {
       setCalibrationMessage('Move the pot farther before capturing the other end');
       return;
     }
-    saveCalibration(next);
+    const updated = [...calibrationDrafts];
+    updated[pedal] = next;
+    saveCalibrationDrafts(updated);
+    if (Number.isFinite(next.heel) && Number.isFinite(next.toe)) {
+      try {
+        await onExpressionCalibration?.(pedal, next.heel, next.toe);
+        setCalibrationMessage(`Expression ${pedal + 1} calibration saved`);
+      } catch {
+        setCalibrationMessage('Calibration could not be saved to the controller');
+      }
+    } else {
+      setCalibrationMessage(`Capture the ${other} position to finish calibration`);
+    }
   };
-  const resetExpressionCalibration = () => {
-    saveCalibration({ heel: null, toe: null });
-    setCalibrationMessage('Calibration reset');
+  const resetExpressionCalibration = async (pedal) => {
+    const next = [...calibrationDrafts];
+    next[pedal] = { heel: null, toe: null };
+    saveCalibrationDrafts(next);
+    try {
+      await onExpressionCalibrationReset?.(pedal);
+      setCalibrationMessage(`Expression ${pedal + 1} calibration reset`);
+    } catch {
+      setCalibrationMessage('Calibration could not be reset on the controller');
+    }
   };
 
   const confirmRestart = async (target) => {
@@ -217,39 +283,43 @@ export function SettingsSheet({
       ],
     },
     {
-      id: 'expression', icon: 'expression', title: 'Expression', description: 'Input 1 live signal and travel calibration', settings: [],
+      id: 'expression', icon: 'expression', title: 'Expression', description: 'Live inputs and travel calibration', settings: [],
       content: (() => {
-        const raw = expressionReading?.raw;
-        const calibrated = Number.isFinite(raw)
-          && Number.isFinite(expressionCalibration.heel)
-          && Number.isFinite(expressionCalibration.toe)
-          && Math.abs(expressionCalibration.toe - expressionCalibration.heel) >= 0.015;
-        const position = calibrated
-          ? Math.max(0, Math.min(1, (raw - expressionCalibration.heel) / (expressionCalibration.toe - expressionCalibration.heel)))
-          : null;
-        const meter = position ?? raw ?? 0;
+        const pedals = [0, 1].map((pedal) => {
+          const reading = expressionReadings[pedal];
+          const calibration = calibrationDrafts[pedal] || { heel: null, toe: null };
+          const raw = reading?.raw;
+          const calibrated = Number.isFinite(raw) && Number.isFinite(calibration.heel)
+            && Number.isFinite(calibration.toe) && Math.abs(calibration.toe - calibration.heel) >= 0.015;
+          const position = calibrated
+            ? Math.max(0, Math.min(1, (raw - calibration.heel) / (calibration.toe - calibration.heel)))
+            : null;
+          return { pedal, reading, calibration, raw, calibrated, position, meter: position ?? raw ?? 0 };
+        });
         return (
-          <div class="expression-calibration">
-            <div class="expression-readout">
-              <strong>{calibrated ? 'Calibrated travel' : 'Live ADC input'}</strong>
-              <span>{raw == null ? 'Waiting for Daisy' : `${(raw * 3.3).toFixed(2)} V · ${(raw * 100).toFixed(1)}% ADC`}</span>
-            </div>
-            <div class="expression-meter" role="meter" aria-label={calibrated ? 'Calibrated expression travel' : 'Raw expression ADC level'} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(meter * 100)}>
-              <span style={{ width: `${meter * 100}%` }} />
-            </div>
-            <div class="expression-calibration-meta">
-              <span>{calibrated ? `Position ${(position * 100).toFixed(0)}%` : 'Capture heel and toe to show calibrated travel'}</span>
-              <span>{Number.isFinite(expressionCalibration.heel) ? `Heel ${(expressionCalibration.heel * 100).toFixed(1)}%` : 'Heel not set'} · {Number.isFinite(expressionCalibration.toe) ? `Toe ${(expressionCalibration.toe * 100).toFixed(1)}%` : 'Toe not set'}</span>
-            </div>
-            <div class="expression-calibration-actions">
-              <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd('heel')}>CAPTURE HEEL</button>
-              <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd('toe')}>CAPTURE TOE</button>
-              <button type="button" class="expression-reset" onClick={resetExpressionCalibration}>RESET</button>
-            </div>
-            <div class="expression-calibration-note" role="status">
-              {expressionError || calibrationMessage || 'Move the pot to each end and capture it. Values are kept in this browser.'}
-              {Number.isFinite(expressionReading?.adc) && <span>ADC {expressionReading.adc}</span>}
-            </div>
+          <div class="expression-calibrations">
+            {pedals.map(({ pedal, reading, calibration, raw, calibrated, position, meter }) => (
+              <section class="expression-calibration" key={pedal} aria-labelledby={`expression-title-${pedal}`}>
+                <header class="expression-readout">
+                  <strong id={`expression-title-${pedal}`}>EXPRESSION {pedal + 1}</strong>
+                  <span>{raw == null ? 'Waiting for Daisy' : `${(raw * 3.0).toFixed(2)} V · ${(raw * 100).toFixed(1)}% ADC`}</span>
+                </header>
+                <div class="expression-meter" role="meter" aria-label={`Expression ${pedal + 1} ${calibrated ? 'travel' : 'ADC level'}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(meter * 100)}>
+                  <span style={{ width: `${meter * 100}%` }} />
+                </div>
+                <div class="expression-calibration-meta">
+                  <span>{calibrated ? `Position ${(position * 100).toFixed(0)}%` : 'Capture heel and toe'}</span>
+                  <span>{Number.isFinite(calibration.heel) ? `Heel ${(calibration.heel * 100).toFixed(1)}%` : 'Heel —'} · {Number.isFinite(calibration.toe) ? `Toe ${(calibration.toe * 100).toFixed(1)}%` : 'Toe —'}</span>
+                </div>
+                <div class="expression-calibration-actions">
+                  <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'heel')}>HEEL</button>
+                  <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'toe')}>TOE</button>
+                  <button type="button" class="expression-reset" onClick={() => resetExpressionCalibration(pedal)}>RESET</button>
+                </div>
+                {Number.isFinite(reading?.adc) && <div class="expression-calibration-note">ADC {reading.adc}</div>}
+              </section>
+            ))}
+            <div class="expression-calibration-status" role="status">{expressionError || calibrationMessage || 'Move each pedal to heel and toe, then capture both ends.'}</div>
           </div>
         );
       })(),

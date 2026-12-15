@@ -3,6 +3,7 @@ import {
   assignFootswitch,
   cancelFootswitchLearn,
   getFootswitches,
+  saveExpressionPatch,
   startFootswitchLearn,
   unassignFootswitch,
 } from '../protocol/SystemApi.js';
@@ -68,7 +69,12 @@ export function useFootswitches(commands, showError) {
       return;
     }
     setFootswitches((current) => ({ ...current, learning: { active: true, ...action } }));
-    try { await startFootswitchLearn(action); }
+    try {
+      if (action.type === PATCH_SELECT && Array.isArray(action.expression_assignments)) {
+        await saveExpressionPatch(action.patchKey || action.patch_key, action.expression_assignments);
+      }
+      await startFootswitchLearn(action);
+    }
     catch (problem) {
       setFootswitches((current) => ({ ...current, learning: NO_LEARNING }));
       showError(problem);

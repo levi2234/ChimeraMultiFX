@@ -20,5 +20,8 @@
 .parameter-footswitches button { min-height: 25px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); color: var(--muted); font-size: .52rem; font-weight: 750; letter-spacing: .04em; }
 .parameter-footswitches .parameter-footswitch-chip { border-color: color-mix(in srgb, var(--effect-color) 55%, var(--border)); color: var(--ink); }
 .parameter-footswitches .parameter-footswitch-add.is-learning { border-color: var(--effect-color); color: var(--ink); animation: footswitch-learn-pulse 1s ease-in-out infinite; }
+.parameter-expression { display: flex; min-height: 22px; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+.parameter-expression button { min-height: 21px; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--violet) 48%, var(--border)); border-radius: 4px; background: transparent; color: var(--muted); font-size: .47rem; font-weight: 750; letter-spacing: .03em; }
+.parameter-expression button:hover, .parameter-expression .parameter-expression-chip { background: color-mix(in srgb, var(--violet) 18%, var(--surface)); color: var(--ink); }
 .sheet-loading { padding: 30px; color: var(--muted); text-align: center; }
 

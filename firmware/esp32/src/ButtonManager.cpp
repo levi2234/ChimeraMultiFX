@@ -4,6 +4,7 @@
 #include <Wire.h>
 #include "BridgeServer.h"
 #include "DaisyBridge.h"
+#include "ExpressionManager.h"
 
 #include <cstring>
 
@@ -267,8 +268,13 @@ void dispatchShort(uint8_t button) {
 		if (!reply.complete || reply.body.startsWith("ERR")) continue;
 		const int valuePosition = reply.body.indexOf('=');
 		if (action.type == ButtonManager::ActionType::PatchSelect) {
-			BridgeServer::notifyPatchSelected(String(action.parameter).substring(0, 8),
-				String(action.parameter).substring(8, 16));
+			const String patchKey = String(action.parameter).substring(0, 8);
+			String expressionError;
+			if (!ExpressionManager::applyPatchAssignments(patchKey.c_str(), expressionError)) {
+				Serial.printf("Failed to apply expression assignments for patch %s: %s\n",
+					patchKey.c_str(), expressionError.c_str());
+			}
+			BridgeServer::notifyPatchSelected(patchKey, String(action.parameter).substring(8, 16));
 		} else if (action.type == ButtonManager::ActionType::LooperCommand) {
 			continue;
 		} else if (action.type == ButtonManager::ActionType::EffectToggle) {

@@ -3,7 +3,7 @@ const HTTP_REQUEST_TIMEOUT_MS = 1500;
 const HTTP_LARGE_READ_TIMEOUT_MS = 9000;
 const HEALTH_REQUEST_TIMEOUT_MS = 700;
 const HTTP_READ_ATTEMPTS = 1;
-const HTTP_COMMANDS = new Set(['info', 'status', 'cpu_usage']);
+const HTTP_COMMANDS = new Set(['info', 'status', 'cpu_usage', 'expression values']);
 
 function isAbortError(problem) {
   return problem?.name === 'AbortError' || /signal.*aborted|aborted/i.test(problem?.message || '');
@@ -260,7 +260,7 @@ export class CommandManager {
     throw lastError;
   }
 
-  json(command) { return this.send(command).then(parseProtocolJson); }
+  json(command, options) { return this.send(command, options).then(parseProtocolJson); }
   info() { return this.json('info'); }
   status() { return this.json('status'); }
   statusLane(lane) { return this.json(`status lane ${lane}`); }
@@ -269,6 +269,7 @@ export class CommandManager {
   cpuUsage(options) { return this.send('cpu_usage', options).then(parseCpuUsage); }
   tempo() { return this.json('tempo'); }
   expression() { return this.json('expression'); }
+  expressionValues(options) { return this.json('expression values', options); }
   tapTempo() { return this.json('tempo tap'); }
   setTempo(bpm) { return this.json(`tempo set ${bpm}`); }
   looperStatus(options) { return this.json('looper status', options); }

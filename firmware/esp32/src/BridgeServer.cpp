@@ -5,7 +5,11 @@
 #include <WiFi.h>
 #include "ButtonManager.h"
 #include "DaisyBridge.h"
+#include "ExpressionManager.h"
 #include "StorageManager.h"
+
+#include <cmath>
+#include <cstdlib>
 
 #ifndef CHIMERA_FIRMWARE_VERSION
 #define CHIMERA_FIRMWARE_VERSION "0.1.0"
@@ -497,6 +501,210 @@ void handleFootswitchLearnCancel() {
 	server->send(200, "application/json", "{\"learning\":false}");
 }
 
+String expressionStateJson() {
+	String response = "{\"available\":true,\"calibrations\":[";
+	for (uint8_t pedal = 0; pedal < ExpressionManager::PedalCount; ++pedal) {
+		if (pedal > 0) response += ',';
+		const ExpressionManager::Calibration calibration = ExpressionManager::calibration(pedal);
+		response += "{\"pedal\":" + String(pedal) + ",\"configured\":"
+			+ String(calibration.configured ? "true" : "false") + ",\"heel\":"
+			+ String(calibration.heel, 6) + ",\"toe\":" + String(calibration.toe, 6) + "}";
+	}
+	response += "],\"assignments\":[";
+	for (uint8_t index = 0; index < ExpressionManager::assignmentCount(); ++index) {
+		ExpressionManager::Assignment assignment;
+		if (!ExpressionManager::assignmentAt(index, assignment)) continue;
+		if (index > 0) response += ',';
+		response += "{\"pedal\":" + String(assignment.pedal) + ",\"lane\":"
+			+ String(assignment.lane) + ",\"slot\":" + String(assignment.slot)
+			+ ",\"parameter\":\"" + String(assignment.parameter) + "\"}";
+	}
+	response += "]}";
+	return response;
+}
+
+bool parseExpressionFloat(const char* name, float& value) {
+	if (!server->hasArg(name)) return false;
+	const String text = server->arg(name);
+	if (text.isEmpty()) return false;
+	char* end = nullptr;
+	value = strtof(text.c_str(), &end);
+	return end && *end == '\0' && std::isfinite(value) && value >= 0.0f && value <= 1.0f;
+}
+
+bool parseExpressionTarget(uint8_t& pedal, uint8_t& lane, uint8_t& slot, String& parameter) {
+	int parsedPedal;
+	int parsedLane;
+	int parsedSlot;
+	if (!parseFootswitchNumber("pedal", ExpressionManager::PedalCount - 1, parsedPedal)
+		|| !parseFootswitchNumber("lane", 3, parsedLane)
+		|| !parseFootswitchNumber("slot", 7, parsedSlot)
+		|| !server->hasArg("parameter")) return false;
+	parameter = server->arg("parameter");
+	if (parameter.isEmpty() || parameter.length() >= ExpressionManager::ParameterNameLength) return false;
+	for (size_t index = 0; index < parameter.length(); ++index) {
+		if (!isAlphaNumeric(parameter[index]) && parameter[index] != '_') return false;
+	}
+	pedal = static_cast<uint8_t>(parsedPedal);
+	lane = static_cast<uint8_t>(parsedLane);
+	slot = static_cast<uint8_t>(parsedSlot);
+	return true;
+}
+
+void handleExpressionsGet() {
+	sendCorsHeaders();
+	server->sendHeader("Cache-Control", "no-store");
+	server->send(200, "application/json", expressionStateJson());
+}
+
+void handleExpressionsSync() {
+	sendCorsHeaders();
+	String error;
+	if (!ExpressionManager::syncToDaisy(error)) {
+		const int status = error == "daisy_unavailable" ? 503 : 502;
+		server->send(status, "application/json", "{\"error\":\"" + error + "\"}");
+		return;
+	}
+	server->send(200, "application/json", expressionStateJson());
+}
+
+void handleExpressionAssignment(bool assign) {
+	sendCorsHeaders();
+	uint8_t pedal;
+	uint8_t lane;
+	uint8_t slot;
+	String parameter;
+	if (!parseExpressionTarget(pedal, lane, slot, parameter)) {
+		server->send(400, "application/json", "{\"error\":\"invalid_expression_target\"}");
+		return;
+	}
+	String command = String("expression ") + (assign ? "assign " : "unassign ")
+		+ String(pedal) + " " + String(lane) + " " + String(slot) + " " + parameter;
+	DaisyBridge::Reply reply = DaisyBridge::transactCommand(command);
+	if (!reply.complete || reply.body.startsWith("ERR")) {
+		server->send(reply.complete ? 400 : 503, "application/json",
+			"{\"error\":\"invalid_expression_target\"}");
+		return;
+	}
+	const bool stored = assign
+		? ExpressionManager::addAssignment(pedal, lane, slot, parameter.c_str())
+		: ExpressionManager::removeAssignment(pedal, lane, slot, parameter.c_str());
+	if (!stored) {
+		String ignored;
+		ExpressionManager::syncToDaisy(ignored);
+		server->send(400, "application/json", "{\"error\":\"expression_assignment_not_saved\"}");
+		return;
+	}
+	server->send(200, "application/json", expressionStateJson());
+}
+
+bool parseExpressionPatchAssignments(const String& body, String& patchKey,
+		ExpressionManager::Assignment (&assignments)[ExpressionManager::MaxAssignments], uint8_t& count) {
+	patchKey = server->arg("patch_key");
+	patchKey.toLowerCase();
+	if (!isHexadecimal(patchKey.c_str(), 8) || body.isEmpty()) return false;
+	JsonDocument document;
+	if (deserializeJson(document, body)) return false;
+	JsonObjectConst root = document.as<JsonObjectConst>();
+	if (root.isNull() || !root["assignments"].is<JsonArrayConst>()) return false;
+	JsonArrayConst values = root["assignments"].as<JsonArrayConst>();
+	if (values.size() > ExpressionManager::MaxAssignments) return false;
+	count = static_cast<uint8_t>(values.size());
+	for (uint8_t index = 0; index < count; ++index) {
+		JsonObjectConst value = values[index];
+		if (!value["pedal"].is<int>() || !value["lane"].is<int>() || !value["slot"].is<int>()
+			|| !value["parameter"].is<const char*>()) return false;
+		const int pedal = value["pedal"];
+		const int lane = value["lane"];
+		const int slot = value["slot"];
+		const char* parameter = value["parameter"];
+		const size_t length = strlen(parameter);
+		if (pedal < 0 || pedal >= ExpressionManager::PedalCount || lane < 0 || lane >= 4
+			|| slot < 0 || slot >= 8 || length == 0 || length >= ExpressionManager::ParameterNameLength) return false;
+		for (size_t character = 0; character < length; ++character) {
+			if (!isAlphaNumeric(parameter[character]) && parameter[character] != '_') return false;
+		}
+		for (uint8_t previous = 0; previous < index; ++previous) {
+			if (assignments[previous].lane == lane && assignments[previous].slot == slot
+				&& strcmp(assignments[previous].parameter, parameter) == 0) return false;
+		}
+		assignments[index].pedal = static_cast<uint8_t>(pedal);
+		assignments[index].lane = static_cast<uint8_t>(lane);
+		assignments[index].slot = static_cast<uint8_t>(slot);
+		strncpy(assignments[index].parameter, parameter, sizeof(assignments[index].parameter) - 1);
+	}
+	return true;
+}
+
+void handleExpressionPatchSave() {
+	sendCorsHeaders();
+	ExpressionManager::Assignment assignments[ExpressionManager::MaxAssignments] = {};
+	uint8_t count = 0;
+	String patchKey;
+	if (!parseExpressionPatchAssignments(server->arg("plain"), patchKey, assignments, count)) {
+		server->send(400, "application/json", "{\"error\":\"invalid_expression_patch\"}");
+		return;
+	}
+	if (!ExpressionManager::savePatchAssignments(patchKey.c_str(), assignments, count)) {
+		server->send(503, "application/json", "{\"error\":\"expression_patch_not_saved\"}");
+		return;
+	}
+	server->send(200, "application/json", "{\"saved\":true}");
+}
+
+void handleExpressionPatchDelete() {
+	sendCorsHeaders();
+	String patchKey = server->arg("patch_key");
+	patchKey.toLowerCase();
+	if (!isHexadecimal(patchKey.c_str(), 8)) {
+		server->send(400, "application/json", "{\"error\":\"invalid_expression_patch\"}");
+		return;
+	}
+	if (!ExpressionManager::removePatchAssignments(patchKey.c_str())) {
+		server->send(503, "application/json", "{\"error\":\"expression_patch_not_removed\"}");
+		return;
+	}
+	server->send(200, "application/json", "{\"removed\":true}");
+}
+
+void handleExpressionCalibration(bool calibrate) {
+	sendCorsHeaders();
+	int pedalValue;
+	if (!parseFootswitchNumber("pedal", ExpressionManager::PedalCount - 1, pedalValue)) {
+		server->send(400, "application/json", "{\"error\":\"invalid_expression_pedal\"}");
+		return;
+	}
+	const uint8_t pedal = static_cast<uint8_t>(pedalValue);
+	String command;
+	float heel = 0.0f;
+	float toe = 1.0f;
+	if (calibrate) {
+		if (!parseExpressionFloat("heel", heel) || !parseExpressionFloat("toe", toe)
+			|| fabsf(toe - heel) < 0.015f) {
+			server->send(400, "application/json", "{\"error\":\"invalid_expression_calibration\"}");
+			return;
+		}
+		command = "expression calibrate " + String(pedal) + " " + String(heel, 6) + " " + String(toe, 6);
+	} else {
+		command = "expression clearcal " + String(pedal);
+	}
+	const DaisyBridge::Reply reply = DaisyBridge::transactCommand(command);
+	if (!reply.complete || reply.body.startsWith("ERR")) {
+		server->send(reply.complete ? 400 : 503, "application/json", "{\"error\":\"expression_calibration_failed\"}");
+		return;
+	}
+	const bool stored = calibrate
+		? ExpressionManager::setCalibration(pedal, heel, toe)
+		: ExpressionManager::clearCalibration(pedal);
+	if (!stored) {
+		String ignored;
+		ExpressionManager::syncToDaisy(ignored);
+		server->send(500, "application/json", "{\"error\":\"expression_calibration_not_saved\"}");
+		return;
+	}
+	server->send(200, "application/json", expressionStateJson());
+}
+
 void handlePresetsGet() {
 	sendCorsHeaders();
 	server->sendHeader("Cache-Control", "no-store");
@@ -589,6 +797,37 @@ bool validPresetDocument(const String& body, const String& requestedId) {
 		if (!effects[slot]["params"][parameter].is<float>()) return false;
 	}
 
+	const JsonVariantConst presetExpressionAssignmentsValue = root["expression_assignments"];
+	if (!presetExpressionAssignmentsValue.isUnbound()) {
+		if (!presetExpressionAssignmentsValue.is<JsonArrayConst>()) return false;
+		JsonArrayConst assignments = presetExpressionAssignmentsValue.as<JsonArrayConst>();
+		if (assignments.size() > ExpressionManager::MaxAssignments) return false;
+		for (size_t assignmentIndex = 0; assignmentIndex < assignments.size(); ++assignmentIndex) {
+			JsonObjectConst assignment = assignments[assignmentIndex];
+			if (!assignment["pedal"].is<int>() || !assignment["lane"].is<int>()
+				|| !assignment["slot"].is<int>() || !assignment["parameter"].is<const char*>()) return false;
+			const int pedal = assignment["pedal"];
+			const int lane = assignment["lane"];
+			const int slot = assignment["slot"];
+			const char* parameter = assignment["parameter"];
+			const size_t length = strlen(parameter);
+			if (pedal < 0 || pedal >= ExpressionManager::PedalCount || lane < 0 || lane >= 4
+				|| slot < 0 || slot >= 8 || length == 0
+				|| length >= ExpressionManager::ParameterNameLength) return false;
+			for (size_t index = 0; index < length; ++index) {
+				if (!isAlphaNumeric(parameter[index]) && parameter[index] != '_') return false;
+			}
+			JsonArrayConst laneEffects = lanes[lane]["effects"].as<JsonArrayConst>();
+			if (slot >= static_cast<int>(laneEffects.size())
+				|| !laneEffects[slot]["params"][parameter].is<float>()) return false;
+			for (size_t previousIndex = 0; previousIndex < assignmentIndex; ++previousIndex) {
+				JsonObjectConst previous = assignments[previousIndex];
+				if (previous["lane"] == lane && previous["slot"] == slot
+					&& String(previous["parameter"].as<const char*>()) == parameter) return false;
+			}
+		}
+	}
+
 	const JsonVariantConst effectPatchesValue = root["effect_patches"];
 	if (!effectPatchesValue.isUnbound()) {
 		if (!effectPatchesValue.is<JsonArrayConst>()) return false;
@@ -606,6 +845,36 @@ bool validPresetDocument(const String& body, const String& requestedId) {
 				const char value = patchId[index];
 				if (!((value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z')
 					|| (value >= '0' && value <= '9') || value == '_' || value == '-')) return false;
+			}
+			const JsonVariantConst expressionAssignmentsValue = patch["expression_assignments"];
+			if (!expressionAssignmentsValue.isUnbound()) {
+				if (!expressionAssignmentsValue.is<JsonArrayConst>()) return false;
+				JsonArrayConst expressionAssignments = expressionAssignmentsValue.as<JsonArrayConst>();
+				if (expressionAssignments.size() > ExpressionManager::MaxAssignments) return false;
+				for (size_t assignmentIndex = 0; assignmentIndex < expressionAssignments.size(); ++assignmentIndex) {
+					JsonObjectConst assignment = expressionAssignments[assignmentIndex];
+					if (!assignment["pedal"].is<int>() || !assignment["lane"].is<int>()
+						|| !assignment["slot"].is<int>() || !assignment["parameter"].is<const char*>()) return false;
+					const int pedal = assignment["pedal"];
+					const int lane = assignment["lane"];
+					const int slot = assignment["slot"];
+					const char* parameter = assignment["parameter"];
+					const size_t parameterLength = strlen(parameter);
+					if (pedal < 0 || pedal >= ExpressionManager::PedalCount || lane < 0 || lane >= 4
+						|| slot < 0 || slot >= 8 || parameterLength == 0
+						|| parameterLength >= ExpressionManager::ParameterNameLength) return false;
+					for (size_t index = 0; index < parameterLength; ++index) {
+						if (!isAlphaNumeric(parameter[index]) && parameter[index] != '_') return false;
+					}
+					JsonArrayConst laneEffects = lanes[lane]["effects"].as<JsonArrayConst>();
+					if (slot >= static_cast<int>(laneEffects.size())
+						|| !laneEffects[slot]["params"][parameter].is<float>()) return false;
+					for (size_t previousIndex = 0; previousIndex < assignmentIndex; ++previousIndex) {
+						JsonObjectConst previous = expressionAssignments[previousIndex];
+						if (previous["lane"] == lane && previous["slot"] == slot
+							&& String(previous["parameter"].as<const char*>()) == parameter) return false;
+					}
+				}
 			}
 		}
 	}
@@ -747,6 +1016,19 @@ void setupRoutes(WebServer& routeServer, WebSocketsServer& socketServer) {
 	server->on("/api/v1/footswitches/learn", HTTP_POST, handleFootswitchLearnStart);
 	server->on("/api/v1/footswitches/learn", HTTP_DELETE, handleFootswitchLearnCancel);
 	server->on("/api/v1/footswitches/learn", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/expressions", HTTP_GET, handleExpressionsGet);
+	server->on("/api/v1/expressions", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/expressions/sync", HTTP_POST, handleExpressionsSync);
+	server->on("/api/v1/expressions/sync", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/expressions/assign", HTTP_POST, []() { handleExpressionAssignment(true); });
+	server->on("/api/v1/expressions/assign", HTTP_DELETE, []() { handleExpressionAssignment(false); });
+	server->on("/api/v1/expressions/assign", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/expressions/patch", HTTP_POST, handleExpressionPatchSave);
+	server->on("/api/v1/expressions/patch", HTTP_DELETE, handleExpressionPatchDelete);
+	server->on("/api/v1/expressions/patch", HTTP_OPTIONS, handleOptions);
+	server->on("/api/v1/expressions/calibration", HTTP_POST, []() { handleExpressionCalibration(true); });
+	server->on("/api/v1/expressions/calibration", HTTP_DELETE, []() { handleExpressionCalibration(false); });
+	server->on("/api/v1/expressions/calibration", HTTP_OPTIONS, handleOptions);
 	server->on("/api/v1/presets", HTTP_GET, handlePresetsGet);
 	server->on("/api/v1/presets", HTTP_POST, handlePresetsSave);
 	server->on("/api/v1/presets", HTTP_DELETE, handlePresetsDelete);

@@ -5,6 +5,7 @@
 #include "BridgeServer.h"
 #include "ButtonManager.h"
 #include "DaisyBridge.h"
+#include "ExpressionManager.h"
 #include "StorageManager.h"
 #include "WifiManager.h"
 
@@ -24,6 +25,7 @@ void setup() {
 	}
 	StorageManager::begin();
 	ButtonManager::begin();
+	ExpressionManager::begin();
 	BridgeServer::setupRoutes(server, webSocket);
 	server.begin();
 	webSocket.begin();

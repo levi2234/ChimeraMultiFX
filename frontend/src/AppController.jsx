@@ -3,11 +3,27 @@ import { GridSystem } from './components/GridSystem.jsx';
 import { Header } from './components/Header.jsx';
 import { EffectLibrarySheet, InputSheet, LooperSheet, OutputSheet, ParameterSheet, PresetSheet, SettingsSheet, TunerSheet } from './components/Sheets.jsx';
 import { useFootswitches } from './hooks/useFootswitches.js';
+import { useExpressionAssignments } from './hooks/useExpressionAssignments.js';
 import { CommandManager } from './protocol/CommandManager.js';
-import { deletePreset, getPreset, listPresets, savePreset } from './protocol/SystemApi.js';
+import {
+  deleteExpressionPatch,
+  deletePreset,
+  getPreset,
+  listPresets,
+  saveExpressionPatch,
+  savePreset,
+} from './protocol/SystemApi.js';
 import { effectId } from './effects.js';
 import { PatchBar } from './components/PatchBar.jsx';
-import { effectBoardSignature, effectEnabledMask, effectPatchKey, readEffectPatches, writeEffectPatches } from './patches.js';
+import {
+  effectBoardSignature,
+  effectEnabledMask,
+  effectPatchKey,
+  expressionAssignmentsForBoard,
+  isValidExpressionAssignments,
+  readEffectPatches,
+  writeEffectPatches,
+} from './patches.js';
 import { inputFeedsEarlierLane } from './routing.js';
 import { applyUiPreferences, loadUiPreferences, saveUiPreferences } from './settings.js';
 import { tunerKey } from './tuner.js';
@@ -145,10 +161,31 @@ function validatePreset(preset, capabilities) {
     preset.effect_patches.forEach((patch) => {
       if (!patch || typeof patch.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(patch.id)
         || patchIds.has(patch.id) || typeof patch.name !== 'string' || !patch.name.trim()
-        || patch.name.length > 28 || !/^[0-9a-f]{8}$/i.test(patch.mask || '')) {
+        || patch.name.length > 28 || !/^[0-9a-f]{8}$/i.test(patch.mask || '')
+        || (patch.expression_assignments !== undefined
+          && !isValidExpressionAssignments(patch.expression_assignments))) {
         throw new Error('Invalid saved patch');
       }
+      if (Array.isArray(patch.expression_assignments)) {
+        patch.expression_assignments.forEach(({ lane, slot, parameter }) => {
+          const target = preset.lanes[lane]?.effects?.[slot];
+          if (!target || !Object.hasOwn(target.params || {}, parameter)) {
+            throw new Error('Invalid patch expression assignment');
+          }
+        });
+      }
       patchIds.add(patch.id);
+    });
+  }
+  if (preset.expression_assignments !== undefined) {
+    if (!isValidExpressionAssignments(preset.expression_assignments)) {
+      throw new Error('Invalid preset expression assignments');
+    }
+    preset.expression_assignments.forEach(({ lane, slot, parameter }) => {
+      const target = preset.lanes[lane]?.effects?.[slot];
+      if (!target || !Object.hasOwn(target.params || {}, parameter)) {
+        throw new Error('Invalid preset expression assignment');
+      }
     });
   }
   const footswitchActions = presetFootswitchActions(preset);
@@ -238,6 +275,15 @@ export function AppController() {
     unassign: removeFootswitchAssignment,
     replaceAssignments,
   } = useFootswitches(commands, showError);
+  const {
+    expressions,
+    assign: assignExpressionParameter,
+    unassign: unassignExpressionParameter,
+    replaceAssignments: replaceExpressionAssignments,
+    setCalibration: setExpressionCalibration,
+    resetCalibration: resetExpressionCalibration,
+    sync: syncExpressionAssignments,
+  } = useExpressionAssignments(daisyOnline, showError);
 
   const refreshCpuUsage = useCallback(async () => {
     if (!info?.commands?.includes('cpu_usage')) return;
@@ -361,8 +407,14 @@ export function AppController() {
           ? { ...action, slot: action.slot - 1 }
           : action);
       await replaceAssignments(actions);
+      const expressionTargets = (expressions.assignments || [])
+        .filter((assignment) => assignment.lane !== lane || assignment.slot !== slot)
+        .map((assignment) => assignment.lane === lane && assignment.slot > slot
+          ? { ...assignment, slot: assignment.slot - 1 }
+          : assignment);
+      await replaceExpressionAssignments(expressionTargets);
     }, { laneIndexes: [lane], closeSheet: true });
-  }, [cancelLearn, commands, footswitches, info, mutate, replaceAssignments]);
+  }, [cancelLearn, commands, expressions.assignments, footswitches, info, mutate, replaceAssignments, replaceExpressionAssignments]);
 
   const initialize = useCallback(async ({ background = false } = {}) => {
     commands.openEventSocket().catch(() => setConnection('http'));
@@ -457,6 +509,50 @@ export function AppController() {
     };
   }, [commands, info, sheet?.type, tunerTargets]);
 
+  useEffect(() => {
+    if (!daisyOnline || expressions.assignments.length === 0) return undefined;
+    let active = true;
+    let timer;
+    const pollExpressionValues = async () => {
+      try {
+        const snapshot = await commands.expressionValues({ dropIfBusy: true });
+        if (active && Array.isArray(snapshot.values) && snapshot.values.length > 0) {
+          const values = new Map(snapshot.values.map((item) => (
+            [`${item.lane}:${item.slot}:${item.parameter}`, Number(item.value)]
+          )));
+          setLanes((current) => current.map((lane) => ({
+            ...lane,
+            effects: lane.effects.map((effect) => {
+              const params = { ...effect.params };
+              let changed = false;
+              values.forEach((value, key) => {
+                if (!Number.isFinite(value) || key.slice(0, key.indexOf(':')) !== String(lane.lane)) return;
+                const [, targetSlot, parameter] = key.split(':');
+                if (Number(targetSlot) !== effect.slot || !Object.hasOwn(params, parameter)
+                  || Math.abs(Number(params[parameter]) - value) < 0.0001) return;
+                params[parameter] = value;
+                changed = true;
+              });
+              return changed ? { ...effect, params } : effect;
+            }),
+          })));
+        }
+      } catch (problem) {
+        if (problem?.message === 'Bridge busy') return scheduleNext();
+        if (/timeout|unavailable|failed to fetch|network/i.test(problem?.message || '')) setDaisyOnline(false);
+      }
+      scheduleNext();
+    };
+    const scheduleNext = () => {
+      if (active) timer = window.setTimeout(pollExpressionValues, 200);
+    };
+    pollExpressionValues();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [commands, daisyOnline, expressions.assignments.length]);
+
   useEffect(() => commands.subscribe((bridgeEvent) => {
     if (bridgeEvent.type === 'slot_changed') {
       const effect = lanesRef.current[bridgeEvent.lane]?.effects
@@ -508,9 +604,24 @@ export function AppController() {
           enabled: ((enabledMask >>> (lane.lane * 8 + effect.slot)) & 1) === 1,
         })),
       })));
+      const selectedPatch = effectPatches.find((patch) => (
+        effectPatchKey(patch.id).toLowerCase() === String(bridgeEvent.patchKey || '').toLowerCase()
+      ));
+      if (selectedPatch?.board === patchBoard) {
+        const assignments = Array.isArray(selectedPatch.expression_assignments)
+          ? selectedPatch.expression_assignments
+          : expressionAssignmentsForBoard(expressions.assignments, lanesRef.current);
+        if (!Array.isArray(selectedPatch.expression_assignments)) {
+          setEffectPatches((current) => current.map((patch) => patch.id === selectedPatch.id
+            ? { ...patch, expression_assignments: assignments }
+            : patch));
+        }
+        saveExpressionPatch(effectPatchKey(selectedPatch.id), assignments).catch(showError);
+        replaceExpressionAssignments(assignments).catch(showError);
+      }
       setDaisyOnline(true);
     }
-  }), [commands]);
+  }), [commands, effectPatches, expressions.assignments, patchBoard, replaceExpressionAssignments, saveExpressionPatch, showError]);
 
   const openEffect = useCallback(async (lane, slot) => {
     if (info?.offline) return;
@@ -573,11 +684,22 @@ export function AppController() {
         return { ...action, lane, slot };
       });
       await replaceAssignments(actions);
+      const expressionTargets = (expressions.assignments || []).map((assignment) => {
+        if (assignment.lane === fromLane && assignment.slot === fromSlot) {
+          return { ...assignment, lane: toLane, slot: toSlot };
+        }
+        let lane = assignment.lane;
+        let slot = assignment.slot;
+        if (lane === fromLane && slot > fromSlot) slot -= 1;
+        if (lane === toLane && slot >= toSlot) slot += 1;
+        return { ...assignment, lane, slot };
+      });
+      await replaceExpressionAssignments(expressionTargets);
     }, {
       laneIndexes: [fromLane, toLane],
       closeSheet: true,
     });
-  }, [commands, footswitches, info, mutate, replaceAssignments, showError]);
+  }, [commands, expressions.assignments, footswitches, info, mutate, replaceAssignments, replaceExpressionAssignments, showError]);
 
   const connectEffects = useCallback(async (sourceLane, sourceSlot, targetLane, targetSlot) => {
     if (info?.offline) {
@@ -666,7 +788,15 @@ export function AppController() {
     const currentTempo = await commands.tempo();
     const savedPatches = effectPatches
       .filter((patch) => patch.board === patchBoard)
-      .map(({ id: patchId, name: patchName, mask }) => ({ id: patchId, name: patchName, mask }));
+      .map((patch) => ({
+        id: patch.id,
+        name: patch.name,
+        mask: patch.mask,
+        expression_assignments: expressionAssignmentsForBoard(
+          patch.expression_assignments ?? expressions.assignments,
+          capturedLanes,
+        ),
+      }));
     const savedFootswitchActions = reconcilePatchFootswitchActions(
       footswitches?.actions || [], savedPatches,
     );
@@ -685,10 +815,11 @@ export function AppController() {
           ? { button, type, patchKey, mask }
           : { button, type, lane, slot, ...(parameter ? { parameter } : {}) })),
       effect_patches: savedPatches,
+      expression_assignments: expressionAssignmentsForBoard(expressions.assignments, capturedLanes),
       footswitch_assignments: (footswitches?.assignments || [])
         .map(({ button, lane, slot }) => ({ button, lane, slot })),
     };
-  }, [commands, effectPatches, footswitches, patchBoard]);
+  }, [commands, effectPatches, expressions.assignments, footswitches, patchBoard]);
 
   const applyPresetDsp = useCallback(async (preset) => {
     for (let laneIndex = 0; laneIndex < info.max_lanes; laneIndex += 1) await commands.clear(laneIndex);
@@ -745,8 +876,30 @@ export function AppController() {
         presetFootswitchActions(preset), loadedPatches,
       );
       recovery = await capturePreset('1A', 'Recovery');
+      for (const action of loadedFootswitchActions) {
+        if (action.type !== 'patch_select') continue;
+        const patch = loadedPatches.find((candidate) => (
+          effectPatchKey(candidate.id).toLowerCase() === String(action.patchKey || '').toLowerCase()
+        ));
+        if (Array.isArray(patch?.expression_assignments)) {
+          await saveExpressionPatch(effectPatchKey(patch.id), patch.expression_assignments);
+        }
+      }
       await applyPresetDsp(preset);
       await replaceAssignments(loadedFootswitchActions);
+      const loadedMask = effectEnabledMask(preset.lanes.map((lane, laneIndex) => ({
+        ...lane,
+        lane: laneIndex,
+        effects: lane.effects.map((effect, slot) => ({ ...effect, slot })),
+      })));
+      const activePatch = loadedPatches.find((patch) => patch.mask.toLowerCase() === loadedMask.toLowerCase());
+      const presetExpressionAssignments = Array.isArray(preset.expression_assignments)
+        ? preset.expression_assignments
+        : activePatch?.expression_assignments;
+      if (Array.isArray(presetExpressionAssignments)) {
+        await replaceExpressionAssignments(presetExpressionAssignments);
+      }
+      await syncExpressionAssignments();
       await refreshLanes();
       setTempo(await commands.tempo());
       setEffectPatches(loadedPatches);
@@ -755,8 +908,21 @@ export function AppController() {
     } catch (problem) {
       if (recovery) {
         try {
+          for (const action of presetFootswitchActions(recovery)) {
+            if (action.type !== 'patch_select') continue;
+            const patch = (recovery.effect_patches || []).find((candidate) => (
+              effectPatchKey(candidate.id).toLowerCase() === String(action.patchKey || '').toLowerCase()
+            ));
+            if (Array.isArray(patch?.expression_assignments)) {
+              await saveExpressionPatch(effectPatchKey(patch.id), patch.expression_assignments);
+            }
+          }
           await applyPresetDsp(recovery);
           await replaceAssignments(presetFootswitchActions(recovery));
+          if (Array.isArray(recovery.expression_assignments)) {
+            await replaceExpressionAssignments(recovery.expression_assignments);
+          }
+          await syncExpressionAssignments();
           await refreshLanes();
           setTempo(await commands.tempo());
         } catch { /* Preserve the original load error. */ }
@@ -765,7 +931,7 @@ export function AppController() {
     } finally {
       setBusy(false);
     }
-  }, [applyPresetDsp, capturePreset, commands, daisyOnline, effectPatches, info, refreshLanes, replaceAssignments, showError]);
+  }, [applyPresetDsp, capturePreset, commands, daisyOnline, effectPatches, info, refreshLanes, replaceAssignments, replaceExpressionAssignments, saveExpressionPatch, showError, syncExpressionAssignments]);
 
   const storePreset = useCallback(async (id, name) => {
     if (!daisyOnline) {
@@ -828,9 +994,10 @@ export function AppController() {
       name: name.trim(),
       board: patchBoard,
       mask: patchMask,
+      expression_assignments: expressionAssignmentsForBoard(expressions.assignments, lanes),
     };
     setEffectPatches((current) => [...current, patch]);
-  }, [patchBoard, patchMask]);
+  }, [expressions.assignments, lanes, patchBoard, patchMask]);
 
   const removeEffectPatch = useCallback(async (id) => {
     const patch = effectPatches.find((candidate) => candidate.id === id);
@@ -841,11 +1008,12 @@ export function AppController() {
     ));
     try {
       await replaceAssignments(actions);
+      await deleteExpressionPatch(patchKey);
       setEffectPatches((current) => current.filter((candidate) => candidate.id !== id));
     } catch (problem) {
       showError(problem);
     }
-  }, [effectPatches, footswitches?.actions, replaceAssignments, showError]);
+  }, [deleteExpressionPatch, effectPatches, footswitches?.actions, replaceAssignments, showError]);
 
   const applyEffectPatch = useCallback(async (patch) => {
     if (!daisyOnline) {
@@ -856,10 +1024,22 @@ export function AppController() {
       showError('This patch was saved for a different effect board');
       return;
     }
-    await mutate(() => commands.applyEffectStates(patch.mask), {
+    await mutate(async () => {
+      const expressionAssignments = Array.isArray(patch.expression_assignments)
+        ? patch.expression_assignments
+        : expressionAssignmentsForBoard(expressions.assignments, lanes);
+      await saveExpressionPatch(effectPatchKey(patch.id), expressionAssignments);
+      if (!Array.isArray(patch.expression_assignments)) {
+        setEffectPatches((current) => current.map((candidate) => candidate.id === patch.id
+          ? { ...candidate, expression_assignments: expressionAssignments }
+          : candidate));
+      }
+      await commands.applyEffectStates(patch.mask);
+      await replaceExpressionAssignments(expressionAssignments);
+    }, {
       laneIndexes: Array.from({ length: info.max_lanes }, (_, lane) => lane),
     });
-  }, [commands, daisyOnline, info.max_lanes, mutate, patchBoard]);
+  }, [commands, daisyOnline, expressions.assignments, info.max_lanes, lanes, mutate, patchBoard, replaceExpressionAssignments, saveExpressionPatch]);
 
   const selectedEffect = useMemo(() => {
     if (sheet?.type !== 'parameter' && sheet?.type !== 'tuner') return null;
@@ -893,6 +1073,7 @@ export function AppController() {
         patches={effectPatches}
         board={patchBoard}
         mask={patchMask}
+        expressionAssignments={expressions.assignments}
         busy={busy}
         disabled={!daisyOnline || lanes.every((lane) => lane.effects.length === 0)}
         footswitches={footswitches}
@@ -947,13 +1128,19 @@ export function AppController() {
           sampleRate={info?.sample_rate}
           cpuUsage={cpuUsage}
           onExpressionRead={readExpression}
+          expressions={expressions}
+          onExpressionCalibration={setExpressionCalibration}
+          onExpressionCalibrationReset={resetExpressionCalibration}
           uiPreferences={uiPreferences}
           onUiPreference={(name, value) => setUiPreferences((current) => {
             const next = { ...current, [name]: value };
             saveUiPreferences(next);
             return next;
           })}
-          onDaisyReconnect={() => initialize({ background: true })}
+          onDaisyReconnect={async () => {
+            await initialize({ background: true });
+            await syncExpressionAssignments();
+          }}
           onClose={() => setSheet(null)}
         />
       )}
@@ -987,6 +1174,7 @@ export function AppController() {
             async () => {
               if (!Number.isInteger(sheet.slot)) {
                 await commands.add(sheet.lane, name);
+                if (expressions.assignments?.length) await syncExpressionAssignments();
                 return;
               }
               await commands.insert(sheet.lane, sheet.slot, name);
@@ -996,6 +1184,12 @@ export function AppController() {
                   : action
               ));
               await replaceAssignments(actions);
+              const expressionTargets = (expressions.assignments || []).map((assignment) => (
+                assignment.lane === sheet.lane && assignment.slot >= sheet.slot
+                  ? { ...assignment, slot: assignment.slot + 1 }
+                  : assignment
+              ));
+              await replaceExpressionAssignments(expressionTargets);
             },
             {
               laneIndexes: [sheet.lane],
@@ -1011,6 +1205,7 @@ export function AppController() {
           effect={selectedEffect}
           metadata={metadata[selectedEffect.name]}
           footswitches={footswitches}
+          expressions={expressions}
           onSet={(parameter, value) => mutate(
             () => commands.set(sheet.lane, sheet.slot, parameter, Number(value).toPrecision(6)),
             { slot: { lane: sheet.lane, slot: sheet.slot } },
@@ -1024,6 +1219,8 @@ export function AppController() {
           })}
           onFootswitchLearn={learnFootswitch}
           onFootswitchUnassign={removeFootswitchAssignment}
+          onExpressionAssign={assignExpressionParameter}
+          onExpressionUnassign={unassignExpressionParameter}
           onClose={() => setSheet(null)}
         />
       )}

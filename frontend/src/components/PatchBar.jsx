@@ -1,10 +1,13 @@
 import { useState } from 'preact/hooks';
-import { effectPatchKey } from '../patches.js';
+import { effectPatchKey, expressionAssignmentSignature } from '../patches.js';
 
-export function PatchBar({ patches, board, mask, busy, disabled, footswitches, onApply, onSave, onRemove, onFootswitchLearn, onFootswitchUnassign }) {
+export function PatchBar({ patches, board, mask, expressionAssignments, busy, disabled, footswitches, onApply, onSave, onRemove, onFootswitchLearn, onFootswitchUnassign }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
-  const activeId = patches.find((patch) => patch.board === board && patch.mask === mask)?.id;
+  const activeSignature = expressionAssignmentSignature(expressionAssignments);
+  const activeId = patches.find((patch) => patch.board === board && patch.mask === mask
+    && (!Array.isArray(patch.expression_assignments)
+      || expressionAssignmentSignature(patch.expression_assignments) === activeSignature))?.id;
 
   const save = (event) => {
     event.preventDefault();
@@ -66,7 +69,14 @@ export function PatchBar({ patches, board, mask, busy, disabled, footswitches, o
               <button
                 type="button"
                 class={`patch-footswitch ${learning ? 'is-learning' : ''}`}
-                onClick={() => onFootswitchLearn?.({ type: 'patch_select', patchKey, mask: patch.mask })}
+                onClick={() => onFootswitchLearn?.({
+                  type: 'patch_select',
+                  patchKey,
+                  mask: patch.mask,
+                  ...(Array.isArray(patch.expression_assignments)
+                    ? { expression_assignments: patch.expression_assignments }
+                    : {}),
+                })}
                 disabled={busy || disabled || !footswitches?.available}
                 aria-label={learning ? `Cancel footswitch assignment for ${patch.name}` : `Assign a footswitch to patch ${patch.name}`}
                 title={learning ? 'Press a footswitch or click to cancel' : 'Assign footswitch; this replaces other actions on that switch'}

@@ -2,7 +2,7 @@ import { effectColor, effectLabel } from '../../effects.js';
 import { ParameterKnob } from '../ParameterKnob.jsx';
 import { Sheet } from './Sheet.jsx';
 
-export function ParameterSheet({ selection, effect, metadata, footswitches, onSet, onBypass, onRemove, onFootswitchLearn, onFootswitchUnassign, onClose }) {
+export function ParameterSheet({ selection, effect, metadata, footswitches, expressions, onSet, onBypass, onRemove, onFootswitchLearn, onFootswitchUnassign, onExpressionAssign, onExpressionUnassign, onClose }) {
   if (!effect) return null;
   const params = effect.params || {};
   return (
@@ -37,6 +37,9 @@ export function ParameterSheet({ selection, effect, metadata, footswitches, onSe
               parameter: name,
             }}
             footswitches={footswitches}
+            expressions={expressions}
+            onExpressionAssign={onExpressionAssign}
+            onExpressionUnassign={onExpressionUnassign}
             onFootswitchLearn={onFootswitchLearn}
             onFootswitchUnassign={onFootswitchUnassign}
           />
