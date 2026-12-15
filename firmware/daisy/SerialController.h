@@ -142,6 +142,11 @@ public:
 
     using StorageRefreshCallback = void (*)();
     using StorageFormatCallback = void (*)();
+    using ExpressionReadCallback = float (*)();
+
+    void SetExpressionReadCallback(ExpressionReadCallback callback) {
+        expression_read_callback_ = callback;
+    }
 
     void SetStorageRefreshCallback(StorageRefreshCallback callback) {
         storage_refresh_callback_ = callback;
@@ -244,6 +249,7 @@ private:
     daisy::CpuLoadMeter cpu_load_meter_;
     bool cpu_load_meter_initialized_ = false;
     bool storage_mounted_ = false;
+    ExpressionReadCallback expression_read_callback_ = nullptr;
     bool storage_readable_ = false;
     bool storage_writable_ = false;
     uint64_t storage_total_bytes_ = 0;
@@ -335,6 +341,7 @@ private:
         else if (strcmp(tokens[0], "getpin") == 0)  CmdGetPin(tokens, n);
         else if (strcmp(tokens[0], "cpu_usage") == 0)  CmdCpuUsage();
         else if (strcmp(tokens[0], "audio_rate") == 0) CmdAudioRate();
+        else if (strcmp(tokens[0], "expression") == 0) CmdExpression();
         else if (strcmp(tokens[0], "tempo") == 0) CmdTempo(tokens, n);
         else if (strcmp(tokens[0], "looper") == 0) CmdLooper(tokens, n);
         else if (strcmp(tokens[0], "storage") == 0) CmdStorage(tokens, n);
@@ -936,7 +943,7 @@ private:
          Append(json_buf_, JSON_BUF_LEN, pos,
              "\"commands\":[\"add\",\"insert\",\"remove\",\"swap\",\"move\",\"set\",\"get\",\"toggle\",\"bypass\",\"states\",\"clear\",\"route\",\"split\",\"unsplit\",\"connect\",\"disconnect\",\"level\",\"input_level\",\"params\",");
          Append(json_buf_, JSON_BUF_LEN, pos,
-             "\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"looper\",\"looper status\",\"looper trigger\",\"looper clear\",\"ping\",\"loopback\",\"cpu_usage\",\"storage\",\"dfu\"]}\n");
+             "\"telemetry\",\"status\",\"status lane\",\"status slot\",\"info\",\"effect\",\"tempo\",\"tempo tap\",\"tempo set\",\"looper\",\"looper status\",\"looper trigger\",\"looper clear\",\"ping\",\"loopback\",\"cpu_usage\",\"expression\",\"storage\",\"dfu\"]}\n");
          SendBuffer(json_buf_, pos);
     }
 
@@ -978,6 +985,28 @@ private:
     void CmdCpuUsage() {
         const uint32_t usage = audio_cpu_usage_hundredths_;
         Reply("CPU Usage: %u.%02u%%\n", usage / 100, usage % 100);
+    }
+
+    void CmdExpression() {
+        if (expression_read_callback_ == nullptr) {
+            Reply("ERR expression ADC unavailable\n");
+            return;
+        }
+        float raw = expression_read_callback_();
+        if (!std::isfinite(raw)) {
+            Reply("ERR invalid expression ADC reading\n");
+            return;
+        }
+        if (raw < 0.0f) raw = 0.0f;
+        if (raw > 1.0f) raw = 1.0f;
+        uint32_t counts = static_cast<uint32_t>(raw * 65536.0f);
+        if (counts > 65535u) counts = 65535u;
+        int pos = 0;
+        Append(json_buf_, JSON_BUF_LEN, pos, "{\"raw\":");
+        AppendFloat(json_buf_, JSON_BUF_LEN, pos, raw, 6);
+        Append(json_buf_, JSON_BUF_LEN, pos, ",\"adc\":%lu}\n",
+               static_cast<unsigned long>(counts));
+        SendBuffer(json_buf_, pos);
     }
 
     void CmdAudioRate() {

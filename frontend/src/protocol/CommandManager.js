@@ -268,6 +268,7 @@ export class CommandManager {
   telemetry(lane, slot, options) { return this.send(`telemetry ${lane} ${slot}`, options).then(parseProtocolJson); }
   cpuUsage(options) { return this.send('cpu_usage', options).then(parseCpuUsage); }
   tempo() { return this.json('tempo'); }
+  expression() { return this.json('expression'); }
   tapTempo() { return this.json('tempo tap'); }
   setTempo(bpm) { return this.json(`tempo set ${bpm}`); }
   looperStatus(options) { return this.json('looper status', options); }

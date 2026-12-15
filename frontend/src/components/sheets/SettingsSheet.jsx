@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getSystemStatus, restartDaisy, restartEsp32 } from '../../protocol/SystemApi.js';
+import { loadExpressionCalibration, saveExpressionCalibration } from '../../expressionCalibration.js';
 import { Sheet, SheetCloseButton } from './Sheet.jsx';
 
 function SettingsCategoryIcon({ type }) {
   const paths = {
     system: <><rect x="7" y="7" width="10" height="10" rx="2" /><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></>,
     maintenance: <><path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-3-3z" /></>,
+    expression: <><path d="M3 12h4l2-6 4 12 3-8 2 2h3" /></>,
     interface: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>,
     footswitches: <><rect x="3" y="4" width="18" height="16" rx="4" /><circle cx="8" cy="12" r="2" /><circle cx="16" cy="12" r="2" /></>,
     storage: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7" /></>,
@@ -72,6 +74,7 @@ export function SettingsSheet({
   daisyOnline,
   sampleRate,
   cpuUsage,
+  onExpressionRead,
   uiPreferences,
   onUiPreference,
   onDaisyReconnect,
@@ -82,6 +85,10 @@ export function SettingsSheet({
   const [system, setSystem] = useState(null);
   const [systemError, setSystemError] = useState('');
   const [action, setAction] = useState('');
+  const [expressionReading, setExpressionReading] = useState(null);
+  const [expressionError, setExpressionError] = useState('');
+  const [expressionCalibration, setExpressionCalibration] = useState(loadExpressionCalibration);
+  const [calibrationMessage, setCalibrationMessage] = useState('');
 
   const refreshSystem = async () => {
     try {
@@ -99,6 +106,48 @@ export function SettingsSheet({
     const timer = window.setInterval(refreshSystem, 5000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (selectedSection !== 'expression') return undefined;
+    let active = true;
+    let timer;
+    const poll = async () => {
+      try {
+        const reading = await onExpressionRead();
+        const raw = Number(reading?.raw);
+        if (!Number.isFinite(raw)) throw new Error('Expression reading unavailable');
+        if (active) {
+          setExpressionReading({ raw: Math.max(0, Math.min(1, raw)), adc: Number(reading.adc) });
+          setExpressionError('');
+        }
+      } catch (problem) {
+        if (active) setExpressionError(problem?.message || 'Expression ADC unavailable');
+      }
+      if (active) timer = window.setTimeout(poll, 120);
+    };
+    poll();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [selectedSection, onExpressionRead]);
+
+  const saveCalibration = (next) => {
+    const saved = saveExpressionCalibration(next);
+    setExpressionCalibration(saved);
+    setCalibrationMessage('Calibration stored in this browser');
+  };
+  const captureExpressionEnd = (end) => {
+    if (!Number.isFinite(expressionReading?.raw)) return;
+    const next = { ...expressionCalibration, [end]: expressionReading.raw };
+    const other = end === 'heel' ? 'toe' : 'heel';
+    if (Number.isFinite(next[other]) && Math.abs(next.heel - next.toe) < 0.015) {
+      setCalibrationMessage('Move the pot farther before capturing the other end');
+      return;
+    }
+    saveCalibration(next);
+  };
+  const resetExpressionCalibration = () => {
+    saveCalibration({ heel: null, toe: null });
+    setCalibrationMessage('Calibration reset');
+  };
 
   const confirmRestart = async (target) => {
     const isDaisy = target === 'daisy';
@@ -168,6 +217,44 @@ export function SettingsSheet({
       ],
     },
     {
+      id: 'expression', icon: 'expression', title: 'Expression', description: 'Input 1 live signal and travel calibration', settings: [],
+      content: (() => {
+        const raw = expressionReading?.raw;
+        const calibrated = Number.isFinite(raw)
+          && Number.isFinite(expressionCalibration.heel)
+          && Number.isFinite(expressionCalibration.toe)
+          && Math.abs(expressionCalibration.toe - expressionCalibration.heel) >= 0.015;
+        const position = calibrated
+          ? Math.max(0, Math.min(1, (raw - expressionCalibration.heel) / (expressionCalibration.toe - expressionCalibration.heel)))
+          : null;
+        const meter = position ?? raw ?? 0;
+        return (
+          <div class="expression-calibration">
+            <div class="expression-readout">
+              <strong>{calibrated ? 'Calibrated travel' : 'Live ADC input'}</strong>
+              <span>{raw == null ? 'Waiting for Daisy' : `${(raw * 3.3).toFixed(2)} V · ${(raw * 100).toFixed(1)}% ADC`}</span>
+            </div>
+            <div class="expression-meter" role="meter" aria-label={calibrated ? 'Calibrated expression travel' : 'Raw expression ADC level'} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(meter * 100)}>
+              <span style={{ width: `${meter * 100}%` }} />
+            </div>
+            <div class="expression-calibration-meta">
+              <span>{calibrated ? `Position ${(position * 100).toFixed(0)}%` : 'Capture heel and toe to show calibrated travel'}</span>
+              <span>{Number.isFinite(expressionCalibration.heel) ? `Heel ${(expressionCalibration.heel * 100).toFixed(1)}%` : 'Heel not set'} · {Number.isFinite(expressionCalibration.toe) ? `Toe ${(expressionCalibration.toe * 100).toFixed(1)}%` : 'Toe not set'}</span>
+            </div>
+            <div class="expression-calibration-actions">
+              <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd('heel')}>CAPTURE HEEL</button>
+              <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd('toe')}>CAPTURE TOE</button>
+              <button type="button" class="expression-reset" onClick={resetExpressionCalibration}>RESET</button>
+            </div>
+            <div class="expression-calibration-note" role="status">
+              {expressionError || calibrationMessage || 'Move the pot to each end and capture it. Values are kept in this browser.'}
+              {Number.isFinite(expressionReading?.adc) && <span>ADC {expressionReading.adc}</span>}
+            </div>
+          </div>
+        );
+      })(),
+    },
+    {
       id: 'interface', icon: 'interface', title: 'Interface', description: 'Preferences stored only in this browser',
       settings: [
         {
@@ -212,7 +299,7 @@ export function SettingsSheet({
     ? sections.map((section) => ({
       ...section,
       settings: section.settings.filter((setting) => `${setting.title} ${setting.description}`.toLowerCase().includes(normalizedQuery)),
-    })).filter((section) => section.settings.length)
+    })).filter((section) => section.settings.length || (section.content && `${section.title} ${section.description}`.toLowerCase().includes(normalizedQuery)))
     : sections.filter((section) => section.id === selectedSection);
 
   return (
@@ -251,6 +338,7 @@ export function SettingsSheet({
             <section class="settings-group" aria-labelledby={`${section.id}-settings-title`} key={section.id}>
               <header><span class="settings-category-icon"><SettingsCategoryIcon type={section.icon} /></span><div><h3 id={`${section.id}-settings-title`}>{section.title}</h3><p>{section.description}</p></div></header>
               {section.settings.map((setting) => <SettingRow {...setting} key={setting.title} />)}
+              {section.content}
             </section>
           ))}
           {!visibleSections.length && <div class="settings-empty"><strong>No settings found</strong><span>Try a different search term.</span></div>}

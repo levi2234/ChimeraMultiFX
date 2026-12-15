@@ -24,6 +24,10 @@ static SerialController serial; // UART command interface that allows dynamic co
 static UartHandler esp_uart;
 static uint8_t esp_uart_rx_dma_buffer[SerialController::UART_RX_DMA_BUFFER_LEN];
 
+float ReadExpressionInput1() {
+    return hw.adc.GetFloat(0);
+}
+
 void ApplyStorageStatus() {
     const DaisyStorage::Status& storage = DaisyStorage::GetStatus();
     serial.SetStorageStatus(storage.mounted,
@@ -86,6 +90,14 @@ int main(void) {
     hw.Init();
     hw.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     float sr = hw.AudioSampleRate();
+
+    // The board routes expression input 1 to Daisy A1 (PA3). Its analog
+    // front end buffers and scales the 5V-referenced pot wiper for the ADC.
+    AdcChannelConfig expression_adc_config[1];
+    expression_adc_config[0].InitSingle(seed::A1, AdcChannelConfig::SPEED_387CYCLES_5);
+    hw.adc.Init(expression_adc_config, 1, AdcHandle::OVS_32);
+    hw.adc.Start();
+
     tempo.Init(sr);
     looper.Init(sr);
 
@@ -104,6 +116,7 @@ int main(void) {
     esp_uart.Init(esp_uart_config);
 
     serial.Init(&router, &tempo, sr, &hw.usb_handle, &esp_uart, &looper);
+    serial.SetExpressionReadCallback(ReadExpressionInput1);
     ApplyStorageStatus();
     serial.SetStorageRefreshCallback(RefreshStorageStatus);
     serial.SetStorageFormatCallback(FormatStorage);

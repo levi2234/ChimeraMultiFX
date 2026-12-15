@@ -222,6 +222,7 @@ export function AppController() {
   const commandRef = useRef(null);
   if (!commandRef.current) commandRef.current = new CommandManager(setConnection);
   const commands = commandRef.current;
+  const readExpression = useCallback(() => commandRef.current.expression(), []);
   const tunerTargets = useMemo(() => lanes.flatMap((lane) => lane.effects
     .filter((effect) => effect.name === 'tuner' && effect.enabled)
     .map((effect) => ({ lane: lane.lane, slot: effect.slot, key: tunerKey(lane.lane, effect.slot) }))), [lanes]);
@@ -945,6 +946,7 @@ export function AppController() {
           daisyOnline={daisyOnline}
           sampleRate={info?.sample_rate}
           cpuUsage={cpuUsage}
+          onExpressionRead={readExpression}
           uiPreferences={uiPreferences}
           onUiPreference={(name, value) => setUiPreferences((current) => {
             const next = { ...current, [name]: value };
