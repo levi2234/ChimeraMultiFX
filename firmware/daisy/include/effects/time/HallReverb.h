@@ -9,6 +9,7 @@ public:
         const int combs[4] = {1557, 1619, 1769, 1907};
         const int allpasses[2] = {347, 113};
         reverb_.Init(sample_rate, combs, allpasses, 421, 997, 0.90f);
+        reverb_.SetWetLowShelf(0.38f, 180.0f);
         decay_ = 3.3f;
         predelay_ = 0.016f;
         damping_ = 0.48f;
@@ -50,7 +51,7 @@ private:
     void ApplyParameters() {
         reverb_.SetDecay(decay_);
         reverb_.SetPredelay(predelay_);
-        reverb_.SetDamping(12000.0f - damping_ * 10500.0f);
+        reverb_.SetDamping(9800.0f - damping_ * 8300.0f);
         reverb_.SetMix(mix_);
     }
 

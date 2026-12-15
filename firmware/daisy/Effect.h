@@ -8,6 +8,7 @@ enum class EffectCategory {
     Modulation,
     Time,
     Dynamics,
+    Utility,
     Filter,
 };
 

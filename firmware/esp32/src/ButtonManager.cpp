@@ -169,6 +169,10 @@ void loadAssignments() {
 
 		const String laneKey = "b" + String(button) + "l";
 		const String slotKey = "b" + String(button) + "s";
+		// Missing Preferences keys return their fallback values, which used to
+		// fabricate lane 1 / slot N assignments on a fresh install. Only migrate
+		// an explicitly stored legacy pair.
+		if (!preferences.isKey(laneKey.c_str()) || !preferences.isKey(slotKey.c_str())) continue;
 		const int8_t lane = preferences.getChar(laneKey.c_str(), 0);
 		const int8_t slot = preferences.getChar(slotKey.c_str(), button);
 		if (lane >= 0 && lane < LaneCount && slot >= 0 && slot < SlotCount) {

@@ -66,17 +66,19 @@ function presetFootswitchActions(preset) {
 }
 
 function reconcilePatchFootswitchActions(actions, patches) {
-  const patchesByKey = new Map(patches.map((patch) => [effectPatchKey(patch.id), patch]));
-  return actions.map((action) => {
-    if (action.type !== 'patch_select') return action;
-    let patch = patchesByKey.get(action.patchKey);
+  const patchesByKey = new Map(patches.map((patch) => [effectPatchKey(patch.id).toLowerCase(), patch]));
+  return actions.flatMap((action) => {
+    if (action.type !== 'patch_select') return [action];
+    let patch = patchesByKey.get((action.patchKey || '').toLowerCase());
     if (!patch) {
-      const maskMatches = patches.filter((candidate) => candidate.mask.toLowerCase() === action.mask?.toLowerCase());
+      const maskMatches = patches.filter((candidate) => candidate.mask.toLowerCase() === (action.mask || '').toLowerCase());
       if (maskMatches.length === 1) [patch] = maskMatches;
     }
-    return patch
-      ? { ...action, patchKey: effectPatchKey(patch.id), mask: patch.mask }
-      : action;
+    // Patch footswitch actions are only meaningful when the preset also has
+    // the patch they recall. Older preset files can contain orphaned actions
+    // after a patch was removed; keeping those makes an invisible switch
+    // recall an unrelated effect mask.
+    return patch ? [{ ...action, patchKey: effectPatchKey(patch.id), mask: patch.mask }] : [];
   });
 }
 
@@ -790,6 +792,11 @@ export function AppController() {
     try {
       const preset = await getPreset(id);
       const renamed = { ...preset, name, updated_at: new Date().toISOString() };
+      if (renamed.schema_version === 2) {
+        renamed.footswitch_actions = reconcilePatchFootswitchActions(
+          presetFootswitchActions(preset), preset.effect_patches || [],
+        );
+      }
       validatePreset(renamed, info);
       await savePreset(id, renamed);
       if (activePreset?.id === id) setActivePreset((current) => ({ ...current, name }));
@@ -823,6 +830,21 @@ export function AppController() {
     };
     setEffectPatches((current) => [...current, patch]);
   }, [patchBoard, patchMask]);
+
+  const removeEffectPatch = useCallback(async (id) => {
+    const patch = effectPatches.find((candidate) => candidate.id === id);
+    if (!patch) return;
+    const patchKey = effectPatchKey(id);
+    const actions = (footswitches?.actions || []).filter((action) => (
+      action.type !== 'patch_select' || action.patchKey?.toLowerCase() !== patchKey.toLowerCase()
+    ));
+    try {
+      await replaceAssignments(actions);
+      setEffectPatches((current) => current.filter((candidate) => candidate.id !== id));
+    } catch (problem) {
+      showError(problem);
+    }
+  }, [effectPatches, footswitches?.actions, replaceAssignments, showError]);
 
   const applyEffectPatch = useCallback(async (patch) => {
     if (!daisyOnline) {
@@ -875,7 +897,7 @@ export function AppController() {
         footswitches={footswitches}
         onApply={applyEffectPatch}
         onSave={saveEffectPatch}
-        onRemove={(id) => setEffectPatches((current) => current.filter((patch) => patch.id !== id))}
+        onRemove={removeEffectPatch}
         onFootswitchLearn={learnFootswitch}
         onFootswitchUnassign={removeFootswitchAssignment}
       />

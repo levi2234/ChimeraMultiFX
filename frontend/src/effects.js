@@ -64,6 +64,7 @@ const EFFECT_COLORS = {
   keeley_katana: '#9b7eb2',
   dallas_rangemaster: '#c27b48',
   tc_spark_booster: '#4d9ca0',
+  volume_pedal: '#4f9b95',
 };
 
 const EFFECT_GLYPHS = {
@@ -132,6 +133,7 @@ const EFFECT_GLYPHS = {
   keeley_katana: 'ϟ',
   dallas_rangemaster: '⇡',
   tc_spark_booster: '✦',
+  volume_pedal: '↕',
 };
 
 const EFFECT_LABELS = {
@@ -187,6 +189,7 @@ const EFFECT_LABELS = {
   keeley_katana: 'Keeley Katana',
   dallas_rangemaster: 'Dallas Rangemaster',
   tc_spark_booster: 'TC Spark Booster',
+  volume_pedal: 'Volume Pedal',
 };
 
 const EFFECT_IDS_BY_LABEL = {
@@ -234,6 +237,7 @@ const EFFECT_SUBCATEGORIES = {
     { id: 'compression', label: 'Compression', effects: ['compressor', 'mxr_dyna_comp', 'keeley_compressor_plus', 'boss_cs3', 'empress_compressor_mkii'] },
   ],
   utility: [
+    { id: 'volume_control', label: 'Volume', effects: ['volume_pedal'] },
     { id: 'tuning', label: 'Tuning', effects: ['tuner'] },
     { id: 'noise_control', label: 'Noise Control', effects: ['noisegate'] },
     { id: 'hum_removal', label: 'Hum Removal', effects: ['ehx_hum_debugger'] },
@@ -316,6 +320,7 @@ const LEGACY_TYPE_BY_EFFECT = {
   keeley_katana: TYPE_BY_ID.distortion,
   dallas_rangemaster: TYPE_BY_ID.distortion,
   tc_spark_booster: TYPE_BY_ID.distortion,
+  volume_pedal: TYPE_BY_ID.utility,
 };
 
 export function effectColor(name) {

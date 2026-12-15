@@ -39,6 +39,9 @@ public:
         mix_ = mix_target_ = 0.25f;
         decay_seconds_ = 2.0f;
         dc_input_ = dc_output_ = 0.0f;
+        wet_low_state_ = 0.0f;
+        wet_low_shelf_gain_ = 0.0f;
+        wet_low_shelf_coeff_ = DampingCoefficient(180.0f);
         smooth_coefficient_ = 1.0f - expf(-6.28318531f * 18.0f / sample_rate_);
         UpdateFeedbackTargets();
     }
@@ -79,6 +82,10 @@ public:
         float highpassed = wet - dc_input_ + 0.995f * dc_output_;
         dc_input_ = wet;
         dc_output_ = highpassed;
+        if (wet_low_shelf_gain_ > 0.0f) {
+            wet_low_state_ += wet_low_shelf_coeff_ * (highpassed - wet_low_state_);
+            highpassed += wet_low_state_ * wet_low_shelf_gain_;
+        }
         predelay_write_ = (predelay_write_ + 1) & (PreBufferSize - 1);
         return FlushTiny(input * (1.0f - mix_) + highpassed * wet_trim_ * mix_);
     }
@@ -94,6 +101,15 @@ public:
 
     void SetDamping(float cutoff_hz) {
         damping_target_ = DampingCoefficient(Clamp(cutoff_hz, 600.0f, sample_rate_ * 0.42f));
+    }
+
+    // Adds a gentle low shelf to the wet return only. It does not change the
+    // tank feedback, so it fills out a thin hall without increasing decay.
+    void SetWetLowShelf(float gain, float cutoff_hz) {
+        wet_low_shelf_gain_ = Clamp(gain, 0.0f, 0.75f);
+        const float cutoff = Clamp(cutoff_hz, 30.0f, sample_rate_ * 0.40f);
+        wet_low_shelf_coeff_ = Clamp(
+            1.0f - expf(-6.28318531f * cutoff / sample_rate_), 0.001f, 0.95f);
     }
 
     void SetDiffusion(float amount) {
@@ -185,6 +201,9 @@ private:
     float mix_target_ = 0.25f;
     float dc_input_ = 0.0f;
     float dc_output_ = 0.0f;
+    float wet_low_state_ = 0.0f;
+    float wet_low_shelf_gain_ = 0.0f;
+    float wet_low_shelf_coeff_ = 0.02f;
     int predelay_write_ = 0;
     int early_delay_a_ = 1;
     int early_delay_b_ = 1;

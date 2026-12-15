@@ -59,6 +59,7 @@
 #include "effects/dynamics/EHXHumDebugger.h"
 #include "effects/dynamics/NoiseGate.h"
 #include "effects/dynamics/Tuner.h"
+#include "effects/utility/VolumePedal.h"
 #include "effects/filter/LowPass.h"
 #include "effects/filter/HighPass.h"
 #include "effects/filter/BandPass.h"
@@ -142,6 +143,7 @@ private:
             {"ehx_hum_debugger", EffectCategory::Dynamics, &Instantiate<EHXHumDebugger>},
             {"noisegate", EffectCategory::Dynamics, &Instantiate<NoiseGate>},
             {"tuner", EffectCategory::Dynamics, &Instantiate<Tuner>},
+            {"volume_pedal", EffectCategory::Utility, &Instantiate<VolumePedal>},
             {"lowpass", EffectCategory::Filter, &Instantiate<LowPass>},
             {"highpass", EffectCategory::Filter, &Instantiate<HighPass>},
             {"bandpass", EffectCategory::Filter, &Instantiate<BandPass>},
@@ -192,6 +194,7 @@ public:
             case EffectCategory::Modulation: return "modulation";
             case EffectCategory::Time:       return "time";
             case EffectCategory::Dynamics:   return "dynamics";
+            case EffectCategory::Utility:    return "utility";
             case EffectCategory::Filter:     return "filter";
             default: return "unknown";
         }

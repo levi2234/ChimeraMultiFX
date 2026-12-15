@@ -17,15 +17,18 @@ const normalizeAction = (action) => ({
   ...(action.typeName === LOOPER_COMMAND || action.type === LOOPER_COMMAND
     ? { track: action.track }
     : action.typeName === PATCH_SELECT || action.type === PATCH_SELECT
-      ? { patchKey: action.patchKey || action.patch_key, mask: action.mask }
+      ? {
+        patchKey: String(action.patchKey || action.patch_key || '').toLowerCase(),
+        mask: String(action.mask || '').toLowerCase(),
+      }
       : { lane: action.lane, slot: action.slot }),
   ...(action.parameter ? { parameter: action.parameter } : {}),
 });
-const actionKey = ({ button, type = ENABLE_TOGGLE, lane, slot, track, patchKey, parameter = '' }) => (
+const actionKey = ({ button, type = ENABLE_TOGGLE, lane, slot, track, patchKey, mask, parameter = '' }) => (
   type === LOOPER_COMMAND
     ? `${button}:${type}:track:${track}`
     : type === PATCH_SELECT
-      ? `${button}:${type}:${patchKey}`
+      ? `${button}:${type}:${String(patchKey || '').toLowerCase()}:${String(mask || '').toLowerCase()}`
       : `${button}:${type}:${lane}:${slot}:${parameter}`
 );
 const sameTarget = (left, right) => left.type === right.type && (left.type === LOOPER_COMMAND

@@ -3,6 +3,8 @@
 !.gitignore
 !manifest.json
 
+firmware/daisy/include/IR/
+
 # Keep the repeatable local hardware analysis workflow and authored review.
 !audio_bench/
 audio_bench/runs/
