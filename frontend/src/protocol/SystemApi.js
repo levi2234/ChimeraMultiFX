@@ -37,6 +37,10 @@ export function getFootswitches() {
   return requestApi('/footswitches');
 }
 
+export function getFootswitchLiveStatus() {
+  return requestApi('/footswitches?live=1');
+}
+
 export function getExpressionConfiguration() {
   return requestApi('/expressions');
 }

@@ -15,6 +15,8 @@ constexpr uint8_t GpioA = 0x12;
 constexpr uint32_t PollIntervalMs = 5;
 constexpr uint32_t ErrorPollIntervalMs = 250;
 constexpr uint32_t I2cTimeoutMs = 20;
+constexpr uint32_t ExpanderRetryIntervalMs = 1000;
+constexpr uint8_t ConsecutiveFailureDisconnectThreshold = 8;
 constexpr uint32_t DebounceMs = 30;
 constexpr uint32_t LongPressMs = 800;
 constexpr uint32_t LearnTimeoutMs = 20000;
@@ -57,6 +59,9 @@ uint8_t expanderAddress = 0;
 volatile uint8_t stableState = 0x0f;
 volatile uint8_t rawState = 0x0f;
 volatile uint32_t readErrors = 0;
+volatile uint32_t successfulReads = 0;
+volatile uint32_t consecutiveReadErrors = 0;
+volatile uint8_t mostRecentReadErrorCode = 0;
 bool lastReadFailed = false;
 uint8_t candidateState = 0x0f;
 uint32_t candidateSince[ButtonManager::ButtonCount] = {};
@@ -64,6 +69,7 @@ uint32_t pressedSince[ButtonManager::ButtonCount] = {};
 bool longPressDispatched[ButtonManager::ButtonCount] = {};
 uint32_t lastPollAt = 0;
 uint32_t lastDiagnosticAt = 0;
+uint32_t lastExpanderProbeAt = 0;
 ButtonManager::LearnTarget pendingLearn = {
 	false, ButtonManager::ActionType::EffectToggle, -1, -1, -1, ""
 };
@@ -73,20 +79,76 @@ bool writeRegister(uint8_t reg, uint8_t value) {
 	Wire.beginTransmission(expanderAddress);
 	Wire.write(reg);
 	Wire.write(value);
-	return Wire.endTransmission() == 0;
+	const uint8_t status = Wire.endTransmission();
+	if (status != 0) mostRecentReadErrorCode = status;
+	return status == 0;
 }
 
 bool readRegister(uint8_t reg, uint8_t& value) {
 	Wire.beginTransmission(expanderAddress);
 	Wire.write(reg);
-	if (Wire.endTransmission(false) != 0) return false;
-	if (Wire.requestFrom(expanderAddress, static_cast<uint8_t>(1)) != 1) return false;
-	value = Wire.read();
+	const uint8_t transmissionStatus = Wire.endTransmission(false);
+	if (transmissionStatus != 0) {
+		mostRecentReadErrorCode = transmissionStatus;
+		return false;
+	}
+	const uint8_t received = Wire.requestFrom(expanderAddress, static_cast<uint8_t>(1));
+	if (received != 1) {
+		mostRecentReadErrorCode = static_cast<uint8_t>(10 + received);
+		return false;
+	}
+	const int result = Wire.read();
+	if (result < 0) {
+		mostRecentReadErrorCode = 20;
+		return false;
+	}
+	value = static_cast<uint8_t>(result);
 	return true;
 }
 
 bool validTarget(uint8_t lane, uint8_t slot) {
 	return lane < LaneCount && slot < SlotCount;
+}
+
+bool initializeExpander() {
+	expanderAvailable = false;
+	expanderAddress = 0;
+	uint8_t lastProbeErrorCode = 2;
+	for (uint8_t candidate = 0x20; candidate <= 0x27; ++candidate) {
+		Wire.beginTransmission(candidate);
+		const uint8_t probeStatus = Wire.endTransmission();
+		if (probeStatus != 0) {
+			lastProbeErrorCode = probeStatus;
+			continue;
+		}
+
+		expanderAddress = candidate;
+		uint8_t initialState;
+		if (!writeRegister(IodirA, 0xff) || !writeRegister(GppuA, 0x0f)
+			|| !readRegister(GpioA, initialState)) {
+			lastProbeErrorCode = mostRecentReadErrorCode;
+			expanderAddress = 0;
+			continue;
+		}
+		stableState = initialState & 0x0f;
+		rawState = stableState;
+		candidateState = stableState;
+		const uint32_t initializedAt = millis();
+		for (uint8_t button = 0; button < ButtonManager::ButtonCount; ++button) {
+			const uint8_t mask = 1u << button;
+			pressedSince[button] = (stableState & mask) == 0 ? initializedAt : 0;
+			longPressDispatched[button] = false;
+		}
+		lastReadFailed = false;
+		++successfulReads;
+		consecutiveReadErrors = 0;
+		expanderAvailable = true;
+		Serial.printf("MCP23017 footswitches ready at 0x%02X (SDA=%u, SCL=%u)\n",
+			expanderAddress, ButtonManager::SdaPin, ButtonManager::SclPin);
+		return true;
+	}
+	mostRecentReadErrorCode = lastProbeErrorCode;
+	return false;
 }
 
 uint32_t targetBit(uint8_t lane, uint8_t slot) {
@@ -326,9 +388,18 @@ void pollButtons() {
 	if (!readRegister(GpioA, sampledState)) {
 		lastReadFailed = true;
 		++readErrors;
+		++consecutiveReadErrors;
+		if (consecutiveReadErrors >= ConsecutiveFailureDisconnectThreshold) {
+			expanderAvailable = false;
+			lastExpanderProbeAt = now;
+			Serial.printf("MCP23017 lost after %lu consecutive read errors\n",
+				static_cast<unsigned long>(consecutiveReadErrors));
+		}
 		return;
 	}
 	lastReadFailed = false;
+	++successfulReads;
+	consecutiveReadErrors = 0;
 
 	sampledState &= 0x0f;
 	rawState = sampledState;
@@ -366,27 +437,10 @@ void begin() {
 	Wire.setClock(100000);
 	Wire.setTimeOut(I2cTimeoutMs);
 
-	for (uint8_t candidate = 0x20; candidate <= 0x27; ++candidate) {
-		Wire.beginTransmission(candidate);
-		if (Wire.endTransmission() == 0) {
-			expanderAddress = candidate;
-			expanderAvailable = true;
-			break;
-		}
+	if (!initializeExpander()) {
+		lastExpanderProbeAt = millis();
+		Serial.println("MCP23017 not found; retrying footswitch discovery");
 	}
-
-	uint8_t initialState;
-	if (!expanderAvailable || !writeRegister(IodirA, 0xff) || !writeRegister(GppuA, 0x0f)
-		|| !readRegister(GpioA, initialState)) {
-		expanderAvailable = false;
-		Serial.println("MCP23017 not found; footswitches disabled");
-		return;
-	}
-	stableState = initialState & 0x0f;
-	rawState = stableState;
-	candidateState = stableState;
-	Serial.printf("MCP23017 footswitches ready at 0x%02X (SDA=%u, SCL=%u)\n",
-		expanderAddress, SdaPin, SclPin);
 }
 
 void update() {
@@ -396,7 +450,13 @@ void update() {
 		pendingLearn.parameter[0] = '\0';
 		BridgeServer::notifyFootswitchLearnCancelled();
 	}
-	if (!expanderAvailable) return;
+	if (!expanderAvailable) {
+		if (now - lastExpanderProbeAt >= ExpanderRetryIntervalMs) {
+			lastExpanderProbeAt = now;
+			if (initializeExpander()) Serial.println("MCP23017 footswitches reconnected");
+		}
+		return;
+	}
 	pollButtons();
 	dispatchLongPresses(now);
 
@@ -413,6 +473,9 @@ uint8_t address() { return expanderAddress; }
 uint8_t pressedMask() { return static_cast<uint8_t>(~stableState) & 0x0f; }
 uint8_t rawPressedMask() { return static_cast<uint8_t>(~rawState) & 0x0f; }
 uint32_t readErrorCount() { return readErrors; }
+uint32_t successfulReadCount() { return successfulReads; }
+uint32_t consecutiveReadErrorCount() { return consecutiveReadErrors; }
+uint8_t lastReadErrorCode() { return mostRecentReadErrorCode; }
 
 uint8_t actionCount() { return storedActionCount; }
 

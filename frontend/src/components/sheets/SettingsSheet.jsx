@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { getSystemStatus, restartDaisy, restartEsp32 } from '../../protocol/SystemApi.js';
+import { getFootswitchLiveStatus, getSystemStatus, restartDaisy, restartEsp32 } from '../../protocol/SystemApi.js';
 import { loadExpressionCalibration } from '../../expressionCalibration.js';
 import { Sheet, SheetCloseButton } from './Sheet.jsx';
 
@@ -59,6 +59,21 @@ function storageUsage(device) {
   return `${Math.round((device.used_bytes / device.total_bytes) * 100)}% used`;
 }
 
+function describeFootswitchReadError(code) {
+  if (code >= 1 && code <= 5) {
+    return ({
+      1: 'I²C transmit buffer error',
+      2: 'I²C address not acknowledged',
+      3: 'I²C data not acknowledged',
+      4: 'I²C bus error',
+      5: 'I²C transaction timed out',
+    })[code];
+  }
+  if (code >= 10 && code < 20) return `I²C read returned ${code - 10} bytes`;
+  if (code === 20) return 'I²C read returned no data';
+  return 'No I²C failure captured yet';
+}
+
 function PreferenceSelect({ label, value, options, onChange }) {
   return (
     <select aria-label={label} value={value} onChange={(event) => onChange(event.currentTarget.value)}>
@@ -97,6 +112,8 @@ export function SettingsSheet({
   const [query, setQuery] = useState('');
   const [system, setSystem] = useState(null);
   const [systemError, setSystemError] = useState('');
+  const [footswitchStatus, setFootswitchStatus] = useState(null);
+  const [footswitchError, setFootswitchError] = useState('');
   const [action, setAction] = useState('');
   const [expressionReadings, setExpressionReadings] = useState([null, null]);
   const [expressionError, setExpressionError] = useState('');
@@ -120,6 +137,29 @@ export function SettingsSheet({
     const timer = window.setInterval(refreshSystem, 5000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (selectedSection !== 'footswitches') return undefined;
+    let active = true;
+    let timer;
+    const poll = async () => {
+      let delay = 120;
+      try {
+        const status = await getFootswitchLiveStatus();
+        if (active) {
+          setFootswitchStatus(status);
+          setFootswitchError('');
+          if (!status.available) delay = 600;
+        }
+      } catch (problem) {
+        if (active) setFootswitchError(problem?.message || 'Footswitch status unavailable');
+        delay = 800;
+      }
+      if (active) timer = window.setTimeout(poll, delay);
+    };
+    poll();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [selectedSection]);
 
   useEffect(() => {
     if (selectedSection !== 'expression') return undefined;
@@ -320,6 +360,48 @@ export function SettingsSheet({
               </section>
             ))}
             <div class="expression-calibration-status" role="status">{expressionError || calibrationMessage || 'Move each pedal to heel and toe, then capture both ends.'}</div>
+          </div>
+        );
+      })(),
+    },
+    {
+      id: 'footswitches', icon: 'footswitches', title: 'Footswitches', description: 'Test the four hardware switches', settings: [],
+      content: (() => {
+        const pressedMask = Number(footswitchStatus?.pressedMask || 0);
+        const available = footswitchStatus?.available === true;
+        const consecutiveErrors = Number(footswitchStatus?.consecutiveErrors || 0);
+        const readErrors = Number(footswitchStatus?.readErrors || 0);
+        const message = !footswitchStatus
+          ? (footswitchError || 'Checking footswitch connection…')
+          : !available
+            ? 'Footswitch input is unavailable. Check the switch expander connection.'
+            : consecutiveErrors > 0
+              ? `Footswitch bus is failing · ${consecutiveErrors} consecutive read errors`
+              : readErrors > 0
+                ? `Footswitches responding · ${readErrors} read errors since ESP32 start`
+              : 'Input online · Press each physical switch to confirm it responds.';
+        return (
+          <div class="footswitch-test">
+            <div class="footswitch-test-grid">
+              {Array.from({ length: 4 }, (_, button) => {
+                const pressed = available && Boolean(pressedMask & (1 << button));
+                return (
+                  <div class={`footswitch-test-key${pressed ? ' is-pressed' : ''}`} aria-label={`Footswitch ${button + 1}: ${pressed ? 'pressed' : 'released'}`} key={button}>
+                    <span class="footswitch-test-led" aria-hidden="true" />
+                    <strong>{button + 1}</strong>
+                    <span>FOOTSWITCH</span>
+                    <small>{pressed ? 'PRESSED' : available ? 'READY' : '—'}</small>
+                  </div>
+                );
+              })}
+            </div>
+            <div class={`footswitch-test-status${available && consecutiveErrors === 0 ? ' is-online' : ''}${consecutiveErrors > 0 ? ' has-errors' : ''}`} role="status">
+              <span class="footswitch-test-status-led" aria-hidden="true" />
+              {message}
+            </div>
+            {footswitchStatus && <div class="footswitch-test-detail">
+              {`Successful reads ${footswitchStatus.successfulReads ?? 0} · Failures ${readErrors} · Latest: ${describeFootswitchReadError(Number(footswitchStatus.lastErrorCode || 0))}`}
+            </div>}
           </div>
         );
       })(),

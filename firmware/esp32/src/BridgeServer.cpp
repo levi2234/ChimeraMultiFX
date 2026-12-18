@@ -240,6 +240,18 @@ void handleDaisyReset() {
 void handleFootswitchesGet() {
 	sendCorsHeaders();
 	server->sendHeader("Cache-Control", "no-store");
+	if (server->arg("live") == "1") {
+		String response = "{\"available\":" + String(ButtonManager::available() ? "true" : "false")
+			+ ",\"address\":" + String(ButtonManager::address())
+			+ ",\"pressedMask\":" + String(ButtonManager::pressedMask())
+			+ ",\"rawPressedMask\":" + String(ButtonManager::rawPressedMask())
+			+ ",\"readErrors\":" + String(ButtonManager::readErrorCount())
+			+ ",\"successfulReads\":" + String(ButtonManager::successfulReadCount())
+			+ ",\"consecutiveErrors\":" + String(ButtonManager::consecutiveReadErrorCount())
+			+ ",\"lastErrorCode\":" + String(ButtonManager::lastReadErrorCode()) + "}";
+		server->send(200, "application/json", response);
+		return;
+	}
 	const ButtonManager::LearnTarget learn = ButtonManager::learnTarget();
 	String response = "{\"available\":" + String(ButtonManager::available() ? "true" : "false")
 		+ ",\"address\":" + String(ButtonManager::address())
