@@ -123,7 +123,7 @@ function ParameterSwitch({ name, value, info, onCommit, footswitchAction, footsw
   );
 }
 
-export function ParameterKnob({ name, value, info, onCommit, footswitchAction, footswitches, expressions, onExpressionAssign, onExpressionUnassign, onFootswitchLearn, onFootswitchUnassign }) {
+export function ParameterKnob({ name, value, info, onCommit, footswitchAction, footswitches, expressions, onExpressionAssign, onExpressionUnassign, hideExpressionAssignment = false, onFootswitchLearn, onFootswitchUnassign }) {
   if (info.type === 'toggle' || info.type === 'switch' || info.type === 'enum') {
     return (
       <ParameterSwitch
@@ -225,7 +225,7 @@ export function ParameterKnob({ name, value, info, onCommit, footswitchAction, f
         aria-label={info.label || name}
       />
       <output class="parameter-value">{format(localValue, info)}</output>
-      {continuous && footswitchAction && (
+      {continuous && footswitchAction && !hideExpressionAssignment && (
         <span class="parameter-expression" role="group" aria-label={`Expression pedal assignment for ${info.label || name}`}>
           {expressionAssignment ? (
             <button

@@ -15,7 +15,8 @@ constexpr uint8_t GpioA = 0x12;
 constexpr uint32_t PollIntervalMs = 5;
 constexpr uint32_t ErrorPollIntervalMs = 250;
 constexpr uint32_t I2cTimeoutMs = 20;
-constexpr uint32_t ExpanderRetryIntervalMs = 1000;
+constexpr uint32_t ExpanderProbeIntervalMs = 25;
+constexpr uint32_t ExpanderRescanIntervalMs = 1000;
 constexpr uint8_t ConsecutiveFailureDisconnectThreshold = 8;
 constexpr uint32_t DebounceMs = 30;
 constexpr uint32_t LongPressMs = 800;
@@ -70,6 +71,8 @@ bool longPressDispatched[ButtonManager::ButtonCount] = {};
 uint32_t lastPollAt = 0;
 uint32_t lastDiagnosticAt = 0;
 uint32_t lastExpanderProbeAt = 0;
+uint32_t nextExpanderProbeDelayMs = 0;
+uint8_t nextExpanderProbeAddress = 0x20;
 ButtonManager::LearnTarget pendingLearn = {
 	false, ButtonManager::ActionType::EffectToggle, -1, -1, -1, ""
 };
@@ -110,45 +113,44 @@ bool validTarget(uint8_t lane, uint8_t slot) {
 	return lane < LaneCount && slot < SlotCount;
 }
 
-bool initializeExpander() {
+bool initializeExpander(uint8_t candidate) {
 	expanderAvailable = false;
 	expanderAddress = 0;
-	uint8_t lastProbeErrorCode = 2;
-	for (uint8_t candidate = 0x20; candidate <= 0x27; ++candidate) {
-		Wire.beginTransmission(candidate);
-		const uint8_t probeStatus = Wire.endTransmission();
-		if (probeStatus != 0) {
-			lastProbeErrorCode = probeStatus;
-			continue;
-		}
-
-		expanderAddress = candidate;
-		uint8_t initialState;
-		if (!writeRegister(IodirA, 0xff) || !writeRegister(GppuA, 0x0f)
-			|| !readRegister(GpioA, initialState)) {
-			lastProbeErrorCode = mostRecentReadErrorCode;
-			expanderAddress = 0;
-			continue;
-		}
-		stableState = initialState & 0x0f;
-		rawState = stableState;
-		candidateState = stableState;
-		const uint32_t initializedAt = millis();
-		for (uint8_t button = 0; button < ButtonManager::ButtonCount; ++button) {
-			const uint8_t mask = 1u << button;
-			pressedSince[button] = (stableState & mask) == 0 ? initializedAt : 0;
-			longPressDispatched[button] = false;
-		}
-		lastReadFailed = false;
-		++successfulReads;
-		consecutiveReadErrors = 0;
-		expanderAvailable = true;
-		Serial.printf("MCP23017 footswitches ready at 0x%02X (SDA=%u, SCL=%u)\n",
-			expanderAddress, ButtonManager::SdaPin, ButtonManager::SclPin);
-		return true;
+	if (digitalRead(ButtonManager::SdaPin) == LOW
+		|| digitalRead(ButtonManager::SclPin) == LOW) {
+		mostRecentReadErrorCode = 5;
+		return false;
 	}
-	mostRecentReadErrorCode = lastProbeErrorCode;
-	return false;
+	Wire.beginTransmission(candidate);
+	const uint8_t probeStatus = Wire.endTransmission();
+	if (probeStatus != 0) {
+		mostRecentReadErrorCode = probeStatus;
+		return false;
+	}
+
+	expanderAddress = candidate;
+	uint8_t initialState;
+	if (!writeRegister(IodirA, 0xff) || !writeRegister(GppuA, 0x0f)
+		|| !readRegister(GpioA, initialState)) {
+		expanderAddress = 0;
+		return false;
+	}
+	stableState = initialState & 0x0f;
+	rawState = stableState;
+	candidateState = stableState;
+	const uint32_t initializedAt = millis();
+	for (uint8_t button = 0; button < ButtonManager::ButtonCount; ++button) {
+		const uint8_t mask = 1u << button;
+		pressedSince[button] = (stableState & mask) == 0 ? initializedAt : 0;
+		longPressDispatched[button] = false;
+	}
+	lastReadFailed = false;
+	++successfulReads;
+	consecutiveReadErrors = 0;
+	expanderAvailable = true;
+	Serial.printf("MCP23017 footswitches ready at 0x%02X (SDA=%u, SCL=%u)\n",
+		expanderAddress, ButtonManager::SdaPin, ButtonManager::SclPin);
+	return true;
 }
 
 uint32_t targetBit(uint8_t lane, uint8_t slot) {
@@ -391,6 +393,8 @@ void pollButtons() {
 		++consecutiveReadErrors;
 		if (consecutiveReadErrors >= ConsecutiveFailureDisconnectThreshold) {
 			expanderAvailable = false;
+			nextExpanderProbeAddress = expanderAddress;
+			nextExpanderProbeDelayMs = 0;
 			lastExpanderProbeAt = now;
 			Serial.printf("MCP23017 lost after %lu consecutive read errors\n",
 				static_cast<unsigned long>(consecutiveReadErrors));
@@ -436,11 +440,8 @@ void begin() {
 	Wire.begin(SdaPin, SclPin);
 	Wire.setClock(100000);
 	Wire.setTimeOut(I2cTimeoutMs);
-
-	if (!initializeExpander()) {
-		lastExpanderProbeAt = millis();
-		Serial.println("MCP23017 not found; retrying footswitch discovery");
-	}
+	lastExpanderProbeAt = millis();
+	Serial.println("MCP23017 footswitch discovery scheduled");
 }
 
 void update() {
@@ -451,10 +452,17 @@ void update() {
 		BridgeServer::notifyFootswitchLearnCancelled();
 	}
 	if (!expanderAvailable) {
-		if (now - lastExpanderProbeAt >= ExpanderRetryIntervalMs) {
-			lastExpanderProbeAt = now;
-			if (initializeExpander()) Serial.println("MCP23017 footswitches reconnected");
+		if (now - lastExpanderProbeAt < nextExpanderProbeDelayMs) return;
+		lastExpanderProbeAt = now;
+		const uint8_t candidate = nextExpanderProbeAddress;
+		if (nextExpanderProbeAddress == 0x27) {
+			nextExpanderProbeAddress = 0x20;
+			nextExpanderProbeDelayMs = ExpanderRescanIntervalMs;
+		} else {
+			++nextExpanderProbeAddress;
+			nextExpanderProbeDelayMs = ExpanderProbeIntervalMs;
 		}
+		initializeExpander(candidate);
 		return;
 	}
 	pollButtons();

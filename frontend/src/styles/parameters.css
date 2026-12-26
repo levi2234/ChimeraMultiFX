@@ -2,6 +2,22 @@
 .parameter-sheet .sheet-header { min-height: 62px; padding-bottom: 15px; border-bottom: 1px solid var(--border); }
 .parameter-sheet .sheet-header small { color: var(--muted); }
 .parameter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 10px; }
+.wah-expression-control { display: grid; gap: 11px; margin: 0 0 13px; padding: 15px; border: 1px solid color-mix(in srgb, var(--effect-color) 45%, var(--border)); border-radius: 9px; background: linear-gradient(125deg, color-mix(in srgb, var(--effect-color) 12%, var(--surface)), var(--surface) 68%); }
+.wah-expression-heading { display: flex; align-items: center; gap: 11px; }
+.wah-expression-icon { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border: 1px solid color-mix(in srgb, var(--effect-color) 48%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--effect-color) 18%, var(--surface)); color: var(--ink); font-size: 1.25rem; }
+.wah-expression-heading h3 { margin: 0; color: var(--ink); font-size: .76rem; letter-spacing: .04em; text-transform: uppercase; }
+.wah-expression-heading p { margin: 4px 0 0; color: var(--muted); font-size: .66rem; }
+.wah-expression-status, .wah-input-signal { display: inline-flex; min-height: 25px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: .53rem; font-weight: 800; letter-spacing: .07em; }
+.wah-expression-status { margin-left: auto; }
+.wah-expression-status.is-assigned, .wah-input-signal.is-present { border-color: color-mix(in srgb, #53c995 60%, var(--border)); background: color-mix(in srgb, #53c995 13%, var(--surface)); color: color-mix(in srgb, #53c995 68%, var(--ink)); }
+.wah-expression-status.is-unassigned, .wah-input-signal.is-missing { border-color: color-mix(in srgb, #e17c73 50%, var(--border)); background: color-mix(in srgb, #e17c73 10%, var(--surface)); color: color-mix(in srgb, #e17c73 68%, var(--ink)); }
+.wah-expression-row { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 9px; }
+.wah-expression-select-label { color: var(--muted); font-size: .55rem; font-weight: 800; letter-spacing: .1em; }
+.wah-expression-select { min-width: 190px; min-height: 38px; padding: 7px 32px 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-size: .72rem; }
+.wah-position-meter { height: 7px; overflow: hidden; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
+.wah-position-meter span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--effect-color) 70%, #8b73d1), var(--effect-color)); transition: width 100ms linear; }
+.wah-position-readout { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: .54rem; font-weight: 750; letter-spacing: .1em; }
+.wah-position-readout strong { color: var(--ink); font-size: .69rem; font-variant-numeric: tabular-nums; }
 .parameter-control { position: relative; display: grid; min-width: 0; min-height: 152px; place-items: center; gap: 7px; padding: 15px 12px 12px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .parameter-control::before { position: absolute; top: 0; right: 0; left: 0; height: 3px; background: var(--effect-color); content: ''; }
 .parameter-name { max-width: 100%; overflow: hidden; color: var(--muted); font-size: .57rem; font-weight: 750; letter-spacing: .11em; text-align: center; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }

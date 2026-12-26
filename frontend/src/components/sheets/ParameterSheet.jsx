@@ -1,8 +1,9 @@
 import { effectColor, effectLabel } from '../../effects.js';
+import { ExpressionPedalControl } from '../ExpressionPedalControl.jsx';
 import { ParameterKnob } from '../ParameterKnob.jsx';
 import { Sheet } from './Sheet.jsx';
 
-export function ParameterSheet({ selection, effect, metadata, footswitches, expressions, onSet, onBypass, onRemove, onFootswitchLearn, onFootswitchUnassign, onExpressionAssign, onExpressionUnassign, onClose }) {
+export function ParameterSheet({ selection, effect, metadata, footswitches, expressions, onExpressionRead, onSet, onBypass, onRemove, onFootswitchLearn, onFootswitchUnassign, onExpressionAssign, onExpressionUnassign, onClose }) {
   if (!effect) return null;
   const params = effect.params || {};
   return (
@@ -22,8 +23,18 @@ export function ParameterSheet({ selection, effect, metadata, footswitches, expr
       )}
     >
       {!metadata && <div class="sheet-loading">Loading parameters…</div>}
+      {effect.name === 'wah_pedal' && (
+        <ExpressionPedalControl
+          selection={selection}
+          effect={effect}
+          expressions={expressions}
+          onExpressionRead={onExpressionRead}
+          onExpressionAssign={onExpressionAssign}
+          onExpressionUnassign={onExpressionUnassign}
+        />
+      )}
       <div class="parameter-grid">
-        {Object.entries(metadata?.params || {}).map(([name, info]) => (
+        {Object.entries(metadata?.params || {}).filter(([name]) => !(effect.name === 'wah_pedal' && name === 'position')).map(([name, info]) => (
           <ParameterKnob
             key={name}
             name={name}

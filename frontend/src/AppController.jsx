@@ -15,6 +15,7 @@ import {
 } from './protocol/SystemApi.js';
 import { effectId } from './effects.js';
 import { PatchBar } from './components/PatchBar.jsx';
+import { TouchKeyboard } from './components/TouchKeyboard.jsx';
 import {
   effectBoardSignature,
   effectEnabledMask,
@@ -1206,6 +1207,7 @@ export function AppController() {
           metadata={metadata[selectedEffect.name]}
           footswitches={footswitches}
           expressions={expressions}
+          onExpressionRead={readExpression}
           onSet={(parameter, value) => mutate(
             () => commands.set(sheet.lane, sheet.slot, parameter, Number(value).toPrecision(6)),
             { slot: { lane: sheet.lane, slot: sheet.slot } },
@@ -1274,6 +1276,7 @@ export function AppController() {
       )}
       {busy && <div class="busy-indicator" aria-label="Applying change"><span /></div>}
       {error && <div class="error-toast" role="alert">{error}</div>}
+      <TouchKeyboard />
     </div>
   );
 }

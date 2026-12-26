@@ -67,6 +67,7 @@
 #include "effects/filter/Equalizer.h"
 #include "effects/filter/AutoWah.h"
 #include "effects/filter/QTron.h"
+#include "effects/filter/WahPedal.h"
 
 class EffectRegistry {
 private:
@@ -151,6 +152,7 @@ private:
             {"eq", EffectCategory::Filter, &Instantiate<Equalizer>},
             {"autowah", EffectCategory::Filter, &Instantiate<AutoWah>},
             {"ehx_qtron", EffectCategory::Filter, &Instantiate<QTron>},
+            {"wah_pedal", EffectCategory::Filter, &Instantiate<WahPedal>},
         };
         count = sizeof(descriptors) / sizeof(descriptors[0]);
         return descriptors;

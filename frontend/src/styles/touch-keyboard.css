@@ -1,0 +1,141 @@
+.touch-keyboard {
+  position: fixed;
+  z-index: 1000;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-rows: 24px auto;
+  gap: 5px;
+  padding: 7px max(10px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: 0 -12px 34px #00000030;
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.touch-keyboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, 980px);
+  margin-inline: auto;
+  color: var(--muted);
+  font-size: .5rem;
+  font-weight: 850;
+  letter-spacing: .12em;
+}
+
+.touch-keyboard-done {
+  min-width: 64px;
+  height: 25px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--border));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+  font: inherit;
+  letter-spacing: .08em;
+}
+
+.touch-keyboard-layout {
+  display: grid;
+  gap: 5px;
+  width: min(100%, 980px);
+  margin-inline: auto;
+}
+
+.touch-keyboard-layout.is-numeric { width: min(100%, 760px); }
+.touch-keyboard-layout.is-numeric .touch-keyboard-row:not(.is-numeric-bottom) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.touch-keyboard-row {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.touch-keyboard-row.is-indented {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  margin-inline: 4.5%;
+}
+
+.touch-keyboard-row.has-modifiers {
+  grid-template-columns: minmax(54px, 1.25fr) repeat(7, minmax(0, 1fr)) minmax(66px, 1.35fr);
+}
+
+.touch-keyboard-row--bottom {
+  grid-template-columns: minmax(68px, 1.2fr) minmax(42px, .7fr) minmax(120px, 3.6fr) minmax(42px, .7fr) minmax(48px, .8fr) minmax(58px, 1.1fr);
+}
+
+.touch-keyboard-row--bottom.is-numeric-bottom {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.touch-keyboard-key {
+  display: grid;
+  min-width: 0;
+  min-height: clamp(34px, 6.8vh, 44px);
+  padding: 0 5px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: clamp(.85rem, 1.8vw, 1.05rem);
+  font-weight: 650;
+  line-height: 1;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-keyboard-key:active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  transform: translateY(1px);
+}
+
+.touch-keyboard-key.is-function {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.touch-keyboard-key.is-function.is-active,
+.touch-keyboard-key.is-enter {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+}
+
+.touch-keyboard-key.is-space {
+  color: var(--muted);
+  font-size: .58rem;
+  font-weight: 750;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.touch-keyboard-key.is-enter {
+  font-size: 1.2rem;
+}
+
+@media (max-height: 520px) {
+  .touch-keyboard { grid-template-rows: 20px auto; gap: 3px; padding-block: 4px 6px; }
+  .touch-keyboard-head { font-size: .44rem; }
+  .touch-keyboard-done { height: 21px; }
+  .touch-keyboard-layout { gap: 3px; }
+  .touch-keyboard-row { gap: 4px; }
+  .touch-keyboard-key { min-height: 32px; border-radius: 5px; }
+}
+
+@media (max-width: 620px) {
+  .touch-keyboard { padding-inline: max(5px, env(safe-area-inset-left)) max(5px, env(safe-area-inset-right)); }
+  .touch-keyboard-row { gap: 3px; }
+  .touch-keyboard-key { padding-inline: 2px; }
+  .touch-keyboard-row--bottom { grid-template-columns: 1fr .6fr 2.8fr .6fr .7fr 1fr; }
+}

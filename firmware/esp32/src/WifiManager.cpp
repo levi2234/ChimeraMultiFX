@@ -59,8 +59,5 @@ void maintain() {
 	} else {
 		WiFi.reconnect();
 	}
-	Serial.printf("bridge alive wifi_status=%d ip=%s\n",
-		static_cast<int>(WiFi.status()),
-		WiFi.localIP().toString().c_str());
 }
 }
