@@ -39,6 +39,7 @@
 #include "effects/modulation/Univibe.h"
 #include "effects/modulation/BossBF2.h"
 #include "effects/modulation/SubNUp.h"
+#include "effects/modulation/Whammy.h"
 #include "effects/time/BossDD3.h"
 #include "effects/time/CarbonCopy.h"
 #include "effects/time/HallReverb.h"
@@ -51,6 +52,8 @@
 #include "effects/time/DigitechPolara.h"
 #include "effects/time/TCHallOfFame2.h"
 #include "effects/time/EQDAfterneath.h"
+#include "effects/time/TapeStop.h"
+#include "effects/time/FreezeBloom.h"
 #include "effects/dynamics/Compressor.h"
 #include "effects/dynamics/MXRDynaComp.h"
 #include "effects/dynamics/KeeleyCompressorPlus.h"
@@ -124,6 +127,7 @@ private:
             {"univibe", EffectCategory::Modulation, &Instantiate<Univibe>},
             {"boss_bf2", EffectCategory::Modulation, &Instantiate<BossBF2>},
             {"sub_n_up", EffectCategory::Modulation, &Instantiate<SubNUp>},
+            {"whammy", EffectCategory::Modulation, &Instantiate<Whammy>},
             {"boss_dd3", EffectCategory::Time, &Instantiate<BossDD3>},
             {"carbon_copy", EffectCategory::Time, &Instantiate<CarbonCopy>},
             {"hall_reverb", EffectCategory::Time, &Instantiate<HallReverb>},
@@ -136,6 +140,8 @@ private:
             {"digitech_polara", EffectCategory::Time, &Instantiate<DigitechPolara>},
             {"tc_hall_of_fame_2", EffectCategory::Time, &Instantiate<TCHallOfFame2>},
             {"eqd_afterneath", EffectCategory::Time, &Instantiate<EQDAfterneath>},
+            {"tape_stop", EffectCategory::Time, &Instantiate<TapeStop>},
+            {"freeze_bloom", EffectCategory::Time, &Instantiate<FreezeBloom>},
             {"compressor", EffectCategory::Dynamics, &Instantiate<Compressor>},
             {"mxr_dyna_comp", EffectCategory::Dynamics, &Instantiate<MXRDynaComp>},
             {"keeley_compressor_plus", EffectCategory::Dynamics, &Instantiate<KeeleyCompressorPlus>},

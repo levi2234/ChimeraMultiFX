@@ -15,9 +15,9 @@ function inCalibratedRange(raw, calibration) {
   return raw >= low - margin && raw <= high + margin;
 }
 
-export function ExpressionPedalControl({ selection, effect, expressions, onExpressionRead, onExpressionAssign, onExpressionUnassign }) {
+export function ExpressionPedalControl({ selection, effect, expressions, control, onExpressionRead, onExpressionAssign, onExpressionUnassign }) {
   const assignment = (expressions?.assignments || []).find((item) => (
-    item.lane === selection.lane && item.slot === selection.slot && item.parameter === 'position'
+    item.lane === selection.lane && item.slot === selection.slot && item.parameter === control.parameter
   ));
   const selectedPedal = Number.isInteger(assignment?.pedal) ? assignment.pedal : -1;
   const [raw, setRaw] = useState(null);
@@ -47,50 +47,54 @@ export function ExpressionPedalControl({ selection, effect, expressions, onExpre
 
   const calibration = expressions?.calibrations?.find((item) => item.pedal === selectedPedal);
   const inputPresent = selectedPedal >= 0 && inCalibratedRange(raw, calibration);
-  const position = Math.max(0, Math.min(1, Number(effect.params?.position) || 0));
+  const candidate = Number(effect.params?.[control.parameter]);
+  const min = Number.isFinite(control.min) ? control.min : 0;
+  const max = Number.isFinite(control.max) ? control.max : 1;
+  const value = Number.isFinite(candidate) ? candidate : min;
+  const position = Math.max(0, Math.min(1, (value - min) / (max - min || 1)));
 
   return (
-    <section class="wah-expression-control" aria-labelledby="wah-expression-title">
-      <div class="wah-expression-heading">
-        <span class="wah-expression-icon" aria-hidden="true">⌁</span>
+    <section class="expression-primary-control" aria-labelledby="primary-expression-title">
+      <div class="expression-primary-heading">
+        <span class="expression-primary-icon" aria-hidden="true">⌁</span>
         <div>
-          <h3 id="wah-expression-title">Expression pedal</h3>
-          <p>Required control · sweeps the wah from heel to toe</p>
+          <h3 id="primary-expression-title">{control.label}</h3>
+          <p>{control.description}</p>
         </div>
-        <span class={`wah-expression-status ${assignment ? 'is-assigned' : 'is-unassigned'}`}>
+        <span class={`expression-primary-status ${assignment ? 'is-assigned' : 'is-unassigned'}`}>
           {assignment ? `EXP ${selectedPedal + 1} CONNECTED` : 'NOT CONNECTED'}
         </span>
       </div>
-      <div class="wah-expression-row">
-        <label class="wah-expression-select-label" for="wah-expression-select">PEDAL INPUT</label>
+      <div class="expression-primary-row">
+        <label class="expression-primary-select-label" for="primary-expression-select">PEDAL INPUT</label>
         <select
-          id="wah-expression-select"
-          class="wah-expression-select"
+          id="primary-expression-select"
+          class="expression-primary-select"
           value={selectedPedal}
           onChange={(event) => {
             const pedal = Number(event.currentTarget.value);
             if (pedal < 0) {
-              if (assignment) onExpressionUnassign?.(assignment.pedal, selection.lane, selection.slot, 'position');
+              if (assignment) onExpressionUnassign?.(assignment.pedal, selection.lane, selection.slot, control.parameter);
             } else {
-              onExpressionAssign?.(pedal, selection.lane, selection.slot, 'position');
+              onExpressionAssign?.(pedal, selection.lane, selection.slot, control.parameter);
             }
           }}
-          aria-label="Expression pedal input for Wah Position"
+          aria-label={`Expression pedal input for ${control.label}`}
         >
           <option value={-1}>Choose expression input</option>
           <option value={0}>Expression 1</option>
           <option value={1}>Expression 2</option>
         </select>
         {assignment && (
-          <span class={`wah-input-signal ${inputPresent ? 'is-present' : 'is-missing'}`}>
+          <span class={`expression-input-signal ${inputPresent ? 'is-present' : 'is-missing'}`}>
             {raw == null ? 'CHECK CONNECTION' : inputPresent ? 'INPUT SIGNAL OK' : 'NO INPUT SIGNAL'}
           </span>
         )}
       </div>
-      <div class="wah-position-meter" role="meter" aria-label="Wah position" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(position * 100)}>
+      <div class="expression-primary-meter" role="meter" aria-label={control.label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(position * 100)}>
         <span style={{ width: `${position * 100}%` }} />
       </div>
-      <div class="wah-position-readout"><span>HEEL</span><strong>{Math.round(position * 100)}%</strong><span>TOE</span></div>
+      <div class="expression-primary-readout"><span>{control.leftLabel}</span><strong>{Math.round(position * 100)}%</strong><span>{control.rightLabel}</span></div>
     </section>
   );
 }

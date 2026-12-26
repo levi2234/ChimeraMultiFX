@@ -3,9 +3,17 @@ import { ExpressionPedalControl } from '../ExpressionPedalControl.jsx';
 import { ParameterKnob } from '../ParameterKnob.jsx';
 import { Sheet } from './Sheet.jsx';
 
+const EXPRESSION_CONTROL_BY_EFFECT = {
+  wah_pedal: { parameter: 'position', label: 'Expression pedal', description: 'Sweep the wah resonance from heel to toe', leftLabel: 'HEEL', rightLabel: 'TOE' },
+  whammy: { parameter: 'shift', label: 'Pitch sweep', description: 'Bend continuously from one octave down to one octave up', leftLabel: '−12 ST', rightLabel: '+12 ST' },
+  freeze_bloom: { parameter: 'freeze', label: 'Freeze / bloom', description: 'Move from live signal into a sustained ambient hold', leftLabel: 'LIVE', rightLabel: 'HOLD' },
+  tape_stop: { parameter: 'stop', label: 'Tape brake', description: 'Slow the sound and drop its pitch toward a stop', leftLabel: 'PLAY', rightLabel: 'STOP' },
+};
+
 export function ParameterSheet({ selection, effect, metadata, footswitches, expressions, onExpressionRead, onSet, onBypass, onRemove, onFootswitchLearn, onFootswitchUnassign, onExpressionAssign, onExpressionUnassign, onClose }) {
   if (!effect) return null;
   const params = effect.params || {};
+  const expressionControl = EXPRESSION_CONTROL_BY_EFFECT[effect.name];
   return (
     <Sheet
       title={effectLabel(effect.name)}
@@ -23,18 +31,19 @@ export function ParameterSheet({ selection, effect, metadata, footswitches, expr
       )}
     >
       {!metadata && <div class="sheet-loading">Loading parameters…</div>}
-      {effect.name === 'wah_pedal' && (
+      {expressionControl && (
         <ExpressionPedalControl
           selection={selection}
           effect={effect}
           expressions={expressions}
+          control={expressionControl}
           onExpressionRead={onExpressionRead}
           onExpressionAssign={onExpressionAssign}
           onExpressionUnassign={onExpressionUnassign}
         />
       )}
       <div class="parameter-grid">
-        {Object.entries(metadata?.params || {}).filter(([name]) => !(effect.name === 'wah_pedal' && name === 'position')).map(([name, info]) => (
+        {Object.entries(metadata?.params || {}).filter(([name]) => name !== expressionControl?.parameter).map(([name, info]) => (
           <ParameterKnob
             key={name}
             name={name}
