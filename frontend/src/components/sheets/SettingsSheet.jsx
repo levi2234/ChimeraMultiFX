@@ -415,6 +415,11 @@ export function SettingsSheet({
           status: 'THIS BROWSER',
         },
         {
+          icon: '▤', title: 'Interface style', description: 'Change the layout and control treatment independently of the color palette',
+          control: <PreferenceSelect label="Interface style" value={uiPreferences.style} onChange={(value) => onUiPreference('style', value)} options={[["classic", "Classic"], ["neo-brutalist", "Neo-Brutalist"]]} />,
+          status: 'THIS BROWSER',
+        },
+        {
           icon: '≈', title: 'Motion', description: 'Control transitions and drag animations',
           control: <PreferenceSelect label="Motion" value={uiPreferences.motion} onChange={(value) => onUiPreference('motion', value)} options={[["system", "System"], ["normal", "Normal"], ["reduced", "Reduced"]]} />,
           status: 'THIS BROWSER',
