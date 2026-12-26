@@ -563,6 +563,17 @@
   color: var(--accent-ink);
 }
 
+:root[data-style="neo-brutalist"] .patch-bar > button.patch-add:not(.brand-mark):not(.connection-port):not(.sheet-backdrop) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-style="neo-brutalist"] .patch-bar > button.patch-add:not(.brand-mark):not(.connection-port):not(.sheet-backdrop):hover {
+  color: var(--accent-ink);
+  filter: brightness(1.08);
+}
+
 :root[data-style="neo-brutalist"] .patch-remove,
 :root[data-style="neo-brutalist"] .parameter-expression button,
 :root[data-style="neo-brutalist"] .expression-reset {

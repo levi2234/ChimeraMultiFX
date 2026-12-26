@@ -47,29 +47,8 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
     });
   }, [presetEntries, search, bankFilter, slotFilter]);
   const presetsById = useMemo(() => new Map(catalog.map((preset) => [preset.id, preset])), [catalog]);
-
-  const beginRename = (preset) => {
-    setEditor({ mode: 'rename', id: preset.id });
-    setName(preset.name);
-  };
-  const beginCreate = () => {
-    setEditor({ mode: 'create' });
-    setName('');
-    setSearch('');
-    setBankFilter('');
-    setSlotFilter('');
-  };
-  const chooseBank = (value) => setNewBank(Math.max(1, Math.min(99, Number(value) || 1)));
-
-  return (
-    <Sheet
-      title="Preset Browser"
-      onClose={onClose}
-      className="preset-browser"
-      actions={<SheetCloseButton onClick={onClose} label="Close preset browser" />}
-    >
-      {!available && <div class="preset-unavailable" role="status"><strong>Preset storage unavailable</strong><span>{error || 'Insert a writable SD card to load and save presets.'}</span></div>}
-
+  const presetToolbar = (
+    <>
       <div class="preset-browser-controls">
         <label class="preset-search">
           <span aria-hidden="true">⌕</span>
@@ -106,6 +85,31 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
           <button type="button" class="preset-refresh" onClick={onRefresh} disabled={busy}>Refresh</button>
         </div>
       </div>
+      <SheetCloseButton onClick={onClose} label="Close preset browser" />
+    </>
+  );
+
+  const beginRename = (preset) => {
+    setEditor({ mode: 'rename', id: preset.id });
+    setName(preset.name);
+  };
+  const beginCreate = () => {
+    setEditor({ mode: 'create' });
+    setName('');
+    setSearch('');
+    setBankFilter('');
+    setSlotFilter('');
+  };
+  const chooseBank = (value) => setNewBank(Math.max(1, Math.min(99, Number(value) || 1)));
+
+  return (
+    <Sheet
+      title="Preset Browser"
+      onClose={onClose}
+      className="preset-browser"
+      actions={presetToolbar}
+    >
+      {!available && <div class="preset-unavailable" role="status"><strong>Preset storage unavailable</strong><span>{error || 'Insert a writable SD card to load and save presets.'}</span></div>}
 
       <div class="preset-list" aria-busy={busy}>
         {editor?.mode === 'create' ? (
