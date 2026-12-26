@@ -16,6 +16,7 @@ import {
 import { effectId } from './effects.js';
 import { PatchBar } from './components/PatchBar.jsx';
 import { TouchKeyboard } from './components/TouchKeyboard.jsx';
+import { useConfirmDialog } from './components/ConfirmDialog.jsx';
 import {
   effectBoardSignature,
   effectEnabledMask,
@@ -235,6 +236,7 @@ const FALLBACK_LANES = Array.from({ length: FALLBACK_INFO.max_lanes }, (_, lane)
 }));
 
 export function AppController() {
+  const requestConfirm = useConfirmDialog();
   const [info, setInfo] = useState(FALLBACK_INFO);
   const [lanes, setLanes] = useState(FALLBACK_LANES);
   const [cpuUsage, setCpuUsage] = useState(null);
@@ -1263,8 +1265,13 @@ export function AppController() {
           onLevel={(value) => mutate(() => commands.level(routedLane.lane, value), {
             laneIndexes: [routedLane.lane],
           })}
-          onClear={() => {
-            if (confirm(`Clear lane ${routedLane.lane + 1}?`)) {
+          onClear={async () => {
+            if (await requestConfirm({
+              title: `Clear lane ${routedLane.lane + 1}?`,
+              message: 'This removes every effect from this lane.',
+              confirmLabel: 'Clear lane',
+              tone: 'danger',
+            })) {
               mutate(() => commands.clear(routedLane.lane), {
                 laneIndexes: [routedLane.lane],
                 closeSheet: true,

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { CustomSelect } from '../CustomSelect.jsx';
+import { useConfirmDialog } from '../ConfirmDialog.jsx';
 import { getFootswitchLiveStatus, getSystemStatus, restartDaisy, restartEsp32 } from '../../protocol/SystemApi.js';
 import { loadExpressionCalibration } from '../../expressionCalibration.js';
 import { Sheet, SheetCloseButton } from './Sheet.jsx';
@@ -76,9 +78,7 @@ function describeFootswitchReadError(code) {
 
 function PreferenceSelect({ label, value, options, onChange }) {
   return (
-    <select aria-label={label} value={value} onChange={(event) => onChange(event.currentTarget.value)}>
-      {options.map(([option, text]) => <option value={option} key={option}>{text}</option>)}
-    </select>
+    <CustomSelect ariaLabel={label} value={value} onChange={onChange} options={options} />
   );
 }
 
@@ -108,6 +108,7 @@ export function SettingsSheet({
   onDaisyReconnect,
   onClose,
 }) {
+  const requestConfirm = useConfirmDialog();
   const [selectedSection, setSelectedSection] = useState('system');
   const [query, setQuery] = useState('');
   const [system, setSystem] = useState(null);
@@ -258,7 +259,11 @@ export function SettingsSheet({
   const confirmRestart = async (target) => {
     const isDaisy = target === 'daisy';
     const label = isDaisy ? 'Daisy DSP' : 'ESP32 controller';
-    if (!window.confirm(`Restart the ${label}? Audio and controls will be briefly unavailable.`)) return;
+    if (!await requestConfirm({
+      title: `Restart the ${label}?`,
+      message: 'Audio and controls will be briefly unavailable while it restarts.',
+      confirmLabel: 'Restart',
+    })) return;
 
     setAction(target);
     setSystemError('');

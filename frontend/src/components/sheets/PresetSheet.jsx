@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
+import { CustomSelect } from '../CustomSelect.jsx';
+import { useConfirmDialog } from '../ConfirmDialog.jsx';
 import { Sheet, SheetCloseButton } from './Sheet.jsx';
 
 const SLOT_LETTERS = ['A', 'B', 'C', 'D'];
@@ -19,6 +21,7 @@ function PresetActionIcon({ name }) {
 }
 
 export function PresetSheet({ activePreset, catalog, available, writable, busy, error, onLoad, onSave, onRename, onRemove, onRefresh, onClose }) {
+  const requestConfirm = useConfirmDialog();
   const [editor, setEditor] = useState(null);
   const [name, setName] = useState('');
   const [newBank, setNewBank] = useState(activePreset?.bank || 1);
@@ -76,16 +79,20 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
           <summary>Find by bank or slot <span aria-hidden="true">⌄</span></summary>
           <div class="preset-location-options">
             <label>Bank
-              <select value={bankFilter} onChange={(event) => setBankFilter(event.currentTarget.value)}>
-                <option value="">All banks</option>
-                {banks.map((bank) => <option value={bank} key={bank}>Bank {bank}</option>)}
-              </select>
+              <CustomSelect
+                ariaLabel="Filter by bank"
+                value={bankFilter}
+                onChange={setBankFilter}
+                options={[[ '', 'All banks' ], ...banks.map((bank) => [bank, `Bank ${bank}`])]}
+              />
             </label>
             <label>Slot
-              <select value={slotFilter} onChange={(event) => setSlotFilter(event.currentTarget.value)}>
-                <option value="">All slots</option>
-                {SLOT_LETTERS.map((slot) => <option value={slot} key={slot}>Slot {slot}</option>)}
-              </select>
+              <CustomSelect
+                ariaLabel="Filter by slot"
+                value={slotFilter}
+                onChange={setSlotFilter}
+                options={[[ '', 'All slots' ], ...SLOT_LETTERS.map((slot) => [slot, `Slot ${slot}`])]}
+              />
             </label>
             {(bankFilter || slotFilter) && <button type="button" class="preset-filter-clear" onClick={() => { setBankFilter(''); setSlotFilter(''); }}>Clear location</button>}
           </div>
@@ -102,18 +109,23 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
 
       <div class="preset-list" aria-busy={busy}>
         {editor?.mode === 'create' ? (
-          <form class="preset-create-form" onSubmit={(event) => {
+          <form class="preset-create-form" onSubmit={async (event) => {
             event.preventDefault();
             const nextName = name.trim();
             const id = `${newBank}${newSlot}`;
             if (!nextName) return;
             const existing = presetsById.get(id);
-            if (existing && !confirm(`Overwrite ${id} — ${existing.name}?`)) return;
+            if (existing && !await requestConfirm({
+              title: `Overwrite preset ${id}?`,
+              message: `“${existing.name}” will be replaced with the current setup.`,
+              confirmLabel: 'Overwrite',
+              tone: 'danger',
+            })) return;
             setEditor(null);
             onSave(id, nextName);
           }}>
             <label>Bank<input type="number" min="1" max="99" value={newBank} onInput={(event) => chooseBank(event.currentTarget.value)} /></label>
-            <label>Slot<select value={newSlot} onChange={(event) => setNewSlot(event.currentTarget.value)}>{SLOT_LETTERS.map((slot) => <option value={slot} key={slot}>{slot}</option>)}</select></label>
+            <label>Slot<CustomSelect ariaLabel="New preset slot" value={newSlot} onChange={setNewSlot} options={SLOT_LETTERS.map((slot) => [slot, slot])} /></label>
             <label class="preset-create-name">Name<input autoFocus maxLength="40" value={name} onInput={(event) => setName(event.currentTarget.value)} placeholder="Preset name" /></label>
             <button type="submit" disabled={!name.trim() || busy || !writable}>Save current</button>
             <button type="button" onClick={() => setEditor(null)}>Cancel</button>
@@ -135,12 +147,22 @@ export function PresetSheet({ activePreset, catalog, available, writable, busy, 
               <span class="preset-name">{preset.name}</span>
               <div class="preset-actions">
                 <button type="button" aria-label={`Load preset ${preset.id}`} title={`Load ${preset.name}`} onClick={() => onLoad(preset.id)} disabled={busy || !available}><PresetActionIcon name="load" /></button>
-                <button type="button" onClick={() => {
-                  if (confirm(`Overwrite ${preset.id} — ${preset.name}?`)) onSave(preset.id, preset.name);
+                <button type="button" onClick={async () => {
+                  if (await requestConfirm({
+                    title: `Overwrite preset ${preset.id}?`,
+                    message: `“${preset.name}” will be replaced with the current setup.`,
+                    confirmLabel: 'Overwrite',
+                    tone: 'danger',
+                  })) onSave(preset.id, preset.name);
                 }} aria-label={`Save current setup to ${preset.id}`} title={`Save current setup to ${preset.name}`} disabled={busy || !writable}><PresetActionIcon name="save" /></button>
                 <button type="button" aria-label={`Rename preset ${preset.id}`} title={`Rename ${preset.name}`} onClick={() => beginRename(preset)} disabled={busy || !writable}><PresetActionIcon name="rename" /></button>
                 <button type="button" class="danger-action" onClick={() => {
-                  if (confirm(`Remove ${preset.id} — ${preset.name}?`)) onRemove(preset.id);
+                  void requestConfirm({
+                    title: `Remove preset ${preset.id}?`,
+                    message: `“${preset.name}” will be deleted from storage.`,
+                    confirmLabel: 'Remove preset',
+                    tone: 'danger',
+                  }).then((accepted) => { if (accepted) onRemove(preset.id); });
                 }} aria-label={`Remove preset ${preset.id}`} title={`Remove ${preset.name}`} disabled={busy || !writable}><PresetActionIcon name="remove" /></button>
               </div>
               {editor?.mode === 'rename' && editor.id === preset.id && (

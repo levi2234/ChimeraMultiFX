@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { CustomSelect } from './CustomSelect.jsx';
 
 function readPedalReading(snapshot, pedal) {
   const item = snapshot?.pedals?.find((entry) => Number(entry.pedal) === pedal);
@@ -67,12 +68,12 @@ export function ExpressionPedalControl({ selection, effect, expressions, control
       </div>
       <div class="expression-primary-row">
         <label class="expression-primary-select-label" for="primary-expression-select">PEDAL INPUT</label>
-        <select
+        <CustomSelect
           id="primary-expression-select"
-          class="expression-primary-select"
+          className="expression-primary-select"
           value={selectedPedal}
-          onChange={(event) => {
-            const pedal = Number(event.currentTarget.value);
+          onChange={(nextPedal) => {
+            const pedal = Number(nextPedal);
             if (pedal < 0) {
               if (assignment) onExpressionUnassign?.(assignment.pedal, selection.lane, selection.slot, control.parameter);
             } else {
@@ -80,11 +81,12 @@ export function ExpressionPedalControl({ selection, effect, expressions, control
             }
           }}
           aria-label={`Expression pedal input for ${control.label}`}
-        >
-          <option value={-1}>Choose expression input</option>
-          <option value={0}>Expression 1</option>
-          <option value={1}>Expression 2</option>
-        </select>
+          options={[
+            [-1, 'Choose expression input'],
+            [0, 'Expression 1'],
+            [1, 'Expression 2'],
+          ]}
+        />
         {assignment && (
           <span class={`expression-input-signal ${inputPresent ? 'is-present' : 'is-missing'}`}>
             {raw == null ? 'CHECK CONNECTION' : inputPresent ? 'INPUT SIGNAL OK' : 'NO INPUT SIGNAL'}

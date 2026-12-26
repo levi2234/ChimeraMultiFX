@@ -39,7 +39,8 @@
 .settings-empty span { font-size: .62rem; }
 .settings-alert { margin: 0 0 10px; padding: 9px 0; border-bottom: 1px solid #d8aaa6; color: var(--danger); font-size: .66rem; font-weight: 700; }
 .setting-row.is-disabled .setting-icon, .setting-row.is-disabled .setting-copy { opacity: .52; }
-.setting-value select { min-width: 112px; height: 32px; padding: 0 26px 0 8px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--ink); font-size: .61rem; font-weight: 700; }
+.setting-value .custom-select { min-width: 112px; }
+.setting-value .custom-select-trigger { min-height: 32px; padding: 0 8px; border-radius: 5px; background: transparent; font-size: .61rem; font-weight: 700; }
 .setting-action { min-width: 84px; min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--ink); font-size: .53rem; font-weight: 820; letter-spacing: .07em; }
 .setting-action:hover:not(:disabled) { border-color: var(--violet); }
 .expression-calibrations { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }

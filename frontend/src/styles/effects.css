@@ -1,4 +1,4 @@
-.grid-system { position: relative; isolation: isolate; display: grid; grid-template-rows: repeat(4, 112px); min-height: 0; padding: 0 16px 0; overflow: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
+.grid-system { position: relative; isolation: isolate; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); min-height: 0; padding: 0 16px 0; overflow: hidden; }
 .connection-overlay { position: absolute; z-index: 1; top: 0; left: 0; overflow: visible; pointer-events: none; }
 .connection-wire { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
 .connection-wire.is-preview { stroke: var(--violet); stroke-dasharray: 5 5; opacity: .92; }

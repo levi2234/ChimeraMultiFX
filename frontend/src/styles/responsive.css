@@ -18,9 +18,9 @@
   .refresh-action { width: 40px; }
   .settings-action, .looper-action { flex-basis: 42px; width: 42px; height: 42px; border-radius: 14px; }
   .settings-action span, .looper-action span { font-size: 1.1rem; }
-  .grid-system { grid-template-rows: repeat(4, 118px); padding: 8px 10px max(14px, env(safe-area-inset-bottom)); }
-  .lane-row { grid-template-columns: 70px minmax(0, 1fr) 70px; min-height: 118px; }
-  .endpoint { height: 88px; margin: 15px 2px; border-radius: 10px; }
+  .grid-system { grid-template-rows: repeat(4, minmax(0, 1fr)); padding: 8px 10px max(14px, env(safe-area-inset-bottom)); }
+  .lane-row { grid-template-columns: 70px minmax(0, 1fr) 70px; min-height: 0; }
+  .endpoint { height: min(88px, calc(100% - 12px)); margin: auto 2px; border-radius: 10px; }
   .endpoint strong { max-width: none; font-size: .6rem; }
   .signal-line { top: 59px; }
   .chain-content { padding-inline: 14px; }
@@ -38,9 +38,9 @@
   .status-readout { padding-inline: 8px; font-size: .58rem; }
   .refresh-action { width: 38px; font-size: 1.05rem; }
   .settings-action, .looper-action { flex-basis: 44px; width: 44px; height: 44px; }
-  .grid-system { grid-template-rows: repeat(4, 110px); padding: 4px 6px max(10px, env(safe-area-inset-bottom)); }
-  .lane-row { grid-template-columns: 54px minmax(0, 1fr) 54px; min-height: 110px; }
-  .endpoint { height: 82px; margin: 14px 1px; }
+  .grid-system { grid-template-rows: repeat(4, minmax(0, 1fr)); padding: 4px 6px max(10px, env(safe-area-inset-bottom)); }
+  .lane-row { grid-template-columns: 54px minmax(0, 1fr) 54px; min-height: 0; }
+  .endpoint { height: min(82px, calc(100% - 12px)); margin: auto 1px; }
   .endpoint strong { max-width: none; font-size: .55rem; }
   .endpoint-accent { width: 22px; margin-top: 8px; }
   .signal-line { top: 55px; }
@@ -77,9 +77,9 @@
 }
 
 @media (orientation: portrait) {
-  body { overflow: auto; }
-  .touch-app { min-height: 100dvh; height: auto; }
-  .grid-system { overflow: visible; }
+  body { overflow: hidden; }
+  .touch-app { min-height: 0; height: 100dvh; }
+  .grid-system { overflow: hidden; }
 }
 
 @media (max-height: 540px) and (orientation: landscape) {
@@ -87,10 +87,10 @@
   .app-header { padding-block: 5px; }
   .brand-mark { font-size: 2rem; }
   .header-status, .settings-action, .looper-action { height: 42px; }
-  .grid-system { grid-template-rows: repeat(4, 102px); }
-  .lane-row { min-height: 102px; }
-  .endpoint { height: 78px; margin-block: 12px; }
-  .signal-line { top: 51px; }
+  .grid-system { grid-template-rows: repeat(4, minmax(0, 1fr)); }
+  .lane-row { min-height: 0; }
+  .endpoint { height: min(78px, calc(100% - 12px)); margin-block: auto; }
+  .signal-line { top: 50%; }
   .bottom-sheet { max-height: 94dvh; }
   .tuner-sheet { max-height: none; padding-block: 10px; }
   .tuner-sheet .sheet-header h2 { font-size: 1.1rem; }
