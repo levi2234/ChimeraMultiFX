@@ -25,7 +25,7 @@ function SettingRow({ icon, title, description, value, status, control, disabled
       <span class="setting-icon" aria-hidden="true">{icon}</span>
       <div class="setting-copy">
         <strong>{title}</strong>
-        <span>{description}</span>
+        {description && <span>{description}</span>}
       </div>
       <div class="setting-value">
         {control || <span>{value}</span>}
@@ -304,26 +304,27 @@ export function SettingsSheet({
     {
       id: 'system', icon: 'system', title: 'System', description: 'Live device and bridge health',
       settings: [
-        { icon: '●', title: 'Daisy DSP', description: 'Current audio-engine connection', value: connectionLabel, status: daisyOnline ? 'LIVE' : 'OFFLINE' },
-        { icon: '%', title: 'DSP CPU', description: 'Current audio processing load', value: Number.isFinite(cpuUsage) ? `${Math.round(cpuUsage)}%` : 'Unavailable', status: 'LIVE' },
-        { icon: 'ƒ', title: 'Sample rate', description: 'Fixed DSP processing frequency', value: sampleRate ? `${sampleRate / 1000} kHz` : 'Unavailable', status: 'READ ONLY' },
-        { icon: '◷', title: 'ESP32 uptime', description: 'Time since the controller last started', value: formatUptime(system?.uptime_ms), status: 'LIVE' },
-        { icon: '⌁', title: 'Network', description: wifi.ip ? `IP ${wifi.ip}` : 'Controller network state', value: wifi.connected ? `${wifi.rssi_dbm} dBm` : 'Offline', status: wifi.connected ? 'CONNECTED' : 'CHECK' },
-        { icon: '↔', title: 'Bridge health', description: `${bridge.commands ?? 0} commands · ${bridge.replies ?? 0} replies`, value: `${bridge.timeouts ?? 0} timeouts`, status: `${bridge.recoveries ?? 0} RECOVERIES` },
+        { icon: '●', title: 'Daisy DSP', value: connectionLabel, status: daisyOnline ? 'LIVE' : 'OFFLINE' },
+        { icon: '%', title: 'DSP CPU', value: Number.isFinite(cpuUsage) ? `${Math.round(cpuUsage)}%` : 'Unavailable', status: 'LIVE' },
+        { icon: 'ƒ', title: 'Sample rate', value: sampleRate ? `${sampleRate / 1000} kHz` : 'Unavailable', status: 'READ ONLY' },
+        { icon: '◷', title: 'ESP32 uptime', value: formatUptime(system?.uptime_ms), status: 'LIVE' },
+        { icon: '⌁', title: 'Network', value: wifi.connected
+          ? `${wifi.ip || 'Online'}${Number.isFinite(wifi.rssi_dbm) ? ` · ${wifi.rssi_dbm} dBm` : ''}`
+          : wifi.ip || 'Offline', status: wifi.connected ? 'CONNECTED' : 'CHECK' },
+        { icon: '↔', title: 'Bridge health', value: `${bridge.commands ?? 0} cmd · ${bridge.replies ?? 0} replies`, status: `${bridge.timeouts ?? 0} timeout · ${bridge.recoveries ?? 0} recovery` },
       ],
     },
     {
       id: 'maintenance', icon: 'maintenance', title: 'Maintenance', description: 'Controlled device restart actions',
       settings: [
         {
-          icon: '↻', title: 'Restart Daisy', description: 'Restart the audio engine and reload its runtime state', disabled: !daisyOnline || Boolean(action),
+          icon: '↻', title: 'Restart Daisy', disabled: !daisyOnline || Boolean(action),
           control: <button type="button" class="setting-action" disabled={!daisyOnline || Boolean(action)} onClick={() => confirmRestart('daisy')}>{action === 'daisy' ? 'RESTARTING…' : 'RESTART'}</button>,
-          status: daisyOnline ? 'CONFIRMATION' : 'DSP OFFLINE',
+          status: daisyOnline ? '' : 'DSP OFFLINE',
         },
         {
-          icon: '⏻', title: 'Restart ESP32', description: 'Restart networking, the bridge, and this interface', disabled: Boolean(action),
+          icon: '⏻', title: 'Restart ESP32', disabled: Boolean(action),
           control: <button type="button" class="setting-action danger-action" disabled={Boolean(action)} onClick={() => confirmRestart('esp32')}>{action === 'esp32' ? 'RECONNECTING…' : 'RESTART'}</button>,
-          status: 'CONFIRMATION',
         },
       ],
     },
@@ -415,24 +416,20 @@ export function SettingsSheet({
       id: 'interface', icon: 'interface', title: 'Interface', description: 'Preferences stored only in this browser',
       settings: [
         {
-          icon: '◐', title: 'Theme', description: 'Choose a palette for the control surface',
+          icon: '◐', title: 'Theme',
           control: <PreferenceSelect label="Theme" value={uiPreferences.theme} onChange={(value) => onUiPreference('theme', value)} options={[["system", "System"], ["light", "Light"], ["dark", "Dark · Graphite"], ["navy", "Navy"], ["aquamarine", "Aquamarine"], ["desert", "Desert"]]} />,
-          status: 'THIS BROWSER',
         },
         {
-          icon: '▤', title: 'Interface style', description: 'Change the layout and control treatment independently of the color palette',
+          icon: '▤', title: 'Interface style',
           control: <PreferenceSelect label="Interface style" value={uiPreferences.style} onChange={(value) => onUiPreference('style', value)} options={[["classic", "Classic"], ["neo-brutalist", "Neo-Brutalist"]]} />,
-          status: 'THIS BROWSER',
         },
         {
-          icon: '≈', title: 'Motion', description: 'Control transitions and drag animations',
+          icon: '≈', title: 'Motion',
           control: <PreferenceSelect label="Motion" value={uiPreferences.motion} onChange={(value) => onUiPreference('motion', value)} options={[["system", "System"], ["normal", "Normal"], ["reduced", "Reduced"]]} />,
-          status: 'THIS BROWSER',
         },
         {
-          icon: '▦', title: 'Density', description: 'Choose comfortable or compact settings spacing',
+          icon: '▦', title: 'Density',
           control: <PreferenceSelect label="Density" value={uiPreferences.density} onChange={(value) => onUiPreference('density', value)} options={[["comfortable", "Comfortable"], ["compact", "Compact"]]} />,
-          status: 'THIS BROWSER',
         },
       ],
     },
@@ -460,14 +457,13 @@ export function SettingsSheet({
   const visibleSections = normalizedQuery
     ? sections.map((section) => ({
       ...section,
-      settings: section.settings.filter((setting) => `${setting.title} ${setting.description}`.toLowerCase().includes(normalizedQuery)),
-    })).filter((section) => section.settings.length || (section.content && `${section.title} ${section.description}`.toLowerCase().includes(normalizedQuery)))
+      settings: section.settings.filter((setting) => `${setting.title} ${setting.description || ''}`.toLowerCase().includes(normalizedQuery)),
+    })).filter((section) => section.settings.length || (section.content && `${section.title} ${section.description || ''}`.toLowerCase().includes(normalizedQuery)))
     : sections.filter((section) => section.id === selectedSection);
 
   return (
     <Sheet
       title="Settings"
-      eyebrow="CHIMERA SYSTEM"
       onClose={onClose}
       className="settings-sheet"
       actions={<SheetCloseButton onClick={onClose} label="Close settings" />}
@@ -498,7 +494,7 @@ export function SettingsSheet({
           {systemError && <div class="settings-alert" role="status">{systemError}</div>}
           {visibleSections.map((section) => (
             <section class="settings-group" aria-labelledby={`${section.id}-settings-title`} key={section.id}>
-              <header><span class="settings-category-icon"><SettingsCategoryIcon type={section.icon} /></span><div><h3 id={`${section.id}-settings-title`}>{section.title}</h3><p>{section.description}</p></div></header>
+              <header><span class="settings-category-icon"><SettingsCategoryIcon type={section.icon} /></span><div><h3 id={`${section.id}-settings-title`}>{section.title}</h3></div></header>
               {section.settings.map((setting) => <SettingRow {...setting} key={setting.title} />)}
               {section.content}
             </section>

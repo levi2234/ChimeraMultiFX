@@ -429,6 +429,54 @@
   box-shadow: none;
 }
 
+/* Settings stay bold, but use separators and spacing instead of a stack of cards. */
+:root[data-style="neo-brutalist"] .settings-sidebar nav {
+  gap: 0;
+}
+
+:root[data-style="neo-brutalist"] .settings-sidebar nav button:not(.brand-mark):not(.connection-port):not(.sheet-backdrop) {
+  min-height: 46px;
+  padding-inline: 8px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--style-outline) 32%, transparent);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+:root[data-style="neo-brutalist"] .settings-sidebar nav button:not(.brand-mark):not(.connection-port):not(.sheet-backdrop):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--violet) 8%, var(--surface));
+  box-shadow: none;
+  transform: none;
+}
+
+:root[data-style="neo-brutalist"] .settings-sidebar nav button.is-selected:not(.brand-mark):not(.connection-port):not(.sheet-backdrop) {
+  border-left: 4px solid var(--violet);
+  background: color-mix(in srgb, var(--violet) 12%, var(--surface));
+  box-shadow: none;
+  color: var(--ink);
+}
+
+:root[data-style="neo-brutalist"] .settings-sidebar .settings-search {
+  height: 40px;
+  padding-inline: 3px;
+  border: 0;
+  border-bottom: 2px solid var(--style-outline);
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-style="neo-brutalist"] .settings-sidebar .settings-search input:not([type="range"]):not([type="checkbox"]) {
+  min-width: 0;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 0;
+  outline-offset: 2px;
+  background: transparent;
+  box-shadow: none;
+}
+
 :root[data-style="neo-brutalist"] .footswitch-test-key {
   min-height: 112px;
   border: 2px solid var(--style-outline);
@@ -629,8 +677,9 @@
     min-height: 72px;
   }
 
-  :root[data-style="neo-brutalist"] .settings-sidebar nav button {
+  :root[data-style="neo-brutalist"] .settings-sidebar nav button:not(.brand-mark):not(.connection-port):not(.sheet-backdrop) {
     min-height: 44px;
+    border-bottom: 0;
   }
 }
 

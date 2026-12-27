@@ -1,7 +1,7 @@
 @media (max-width: 1100px) {
   .app-header { gap: 18px; padding-inline: 18px; }
   .brand-mark { flex-basis: 62px; font-size: 3.2rem; }
-  .brand-copy h1 { max-width: 30vw; font-size: 1.25rem; letter-spacing: .16em; }
+  .brand-copy h1 { max-width: none; font-size: 1.25rem; letter-spacing: .1em; }
   .mode-label { display: none; }
   .transport, .status-readout { padding-inline: 12px; }
 }

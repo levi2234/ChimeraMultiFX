@@ -4,9 +4,9 @@
 .brand-mark span { color: var(--accent); }
 .brand-mark:hover span, .brand-mark.is-active span { color: var(--violet); }
 .brand-mark:focus-visible { border-radius: 5px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 25%, transparent); }
-.brand-copy { min-width: 0; }
+.brand-copy { flex: 1 1 auto; min-width: 0; }
 .brand-copy small { display: block; color: var(--muted); font-size: .76rem; font-weight: 500; letter-spacing: .42em; }
-.brand-copy h1 { max-width: 48vw; margin: 8px 0 0; overflow: hidden; font-size: clamp(1.45rem, 1.75vw, 2rem); font-weight: 500; line-height: 1; letter-spacing: .24em; text-overflow: ellipsis; white-space: nowrap; }
+.brand-copy h1 { width: 100%; max-width: none; margin: 0; overflow: hidden; font-size: clamp(1.4rem, 1.75vw, 2rem); font-weight: 500; line-height: 1; letter-spacing: .12em; text-overflow: ellipsis; white-space: nowrap; }
 .header-status { display: flex; height: 49px; align-items: stretch; margin-left: auto; overflow: hidden; border: 1px solid var(--border); border-radius: 19px; background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 1px 2px #00000012; font-size: .71rem; font-weight: 700; }
 .transport, .status-readout { display: flex; align-items: center; padding: 0 16px; border-right: 1px solid var(--border); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .transport { gap: 7px; }

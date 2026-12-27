@@ -31,7 +31,7 @@ export function Header({
       >
         <strong>{activePreset?.bank || 1}</strong><span>{activePreset?.slot || 'A'}</span>
       </button>
-      <div class="brand-copy"><small>van Es</small><h1>{activePreset?.name || 'CHIMERA MULTI FX'}</h1></div>
+      <div class="brand-copy"><h1>{activePreset?.name || 'CHIMERA MULTI FX'}</h1></div>
       <div class="header-status" aria-label="System status">
         <span class={`transport ${transportClass}`}><i aria-hidden="true" />{daisyOnline ? 'Online' : 'Offline'}</span>
         <span class="status-readout">CPU {cpu}%</span>

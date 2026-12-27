@@ -11,29 +11,29 @@
 .settings-search input { min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: .7rem; }
 .settings-search input::placeholder { color: var(--muted); }
 .settings-sidebar nav { display: grid; gap: 2px; }
-.settings-sidebar nav button { display: grid; grid-template-columns: 21px minmax(0, 1fr) 12px; align-items: center; gap: 8px; min-height: 43px; padding: 7px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); text-align: left; transition: color .15s ease, background .15s ease; }
+.settings-sidebar nav button { display: grid; grid-template-columns: 21px minmax(0, 1fr) 12px; align-items: center; gap: 8px; min-height: 46px; padding: 7px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); text-align: left; transition: color .15s ease, background .15s ease; }
 .settings-sidebar nav button:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink); }
 .settings-sidebar nav button.is-selected { background: color-mix(in srgb, var(--violet) 8%, transparent); box-shadow: inset 2px 0 var(--violet); color: var(--ink); }
 .settings-category-icon { display: grid; place-items: center; color: var(--violet); }
 .settings-category-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .settings-sidebar nav button > span { font-size: .52rem; font-weight: 850; }
 .settings-sidebar nav button div { display: grid; min-width: 0; }
-.settings-sidebar nav button strong { font-size: .66rem; font-weight: 750; letter-spacing: .045em; text-transform: uppercase; }
+.settings-sidebar nav button strong { font-size: .74rem; font-weight: 750; letter-spacing: .045em; text-transform: uppercase; }
 .settings-sidebar nav button b { color: var(--muted); font-size: .95rem; font-weight: 450; }
 .settings-content { width: 100%; max-width: 1500px; min-width: 0; padding: 4px clamp(18px, 2.2vw, 34px) 14px; overflow-y: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
 .settings-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(18px, 2.4vw, 36px); align-content: start; min-width: 0; }
 .settings-group > header { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px; min-height: 56px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
 .settings-group > header > span { flex: 0 0 auto; color: var(--violet); }
-.settings-group h3 { margin: 0; font-size: .77rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.settings-group h3 { margin: 0; font-size: .88rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .settings-group header p { margin: 3px 0 0; color: var(--muted); font-size: .61rem; }
-.setting-row { display: grid; grid-template-columns: 25px minmax(0, 1fr) minmax(84px, auto); align-items: center; gap: 9px; min-height: 64px; padding: 8px 6px 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.setting-row { display: grid; grid-template-columns: 25px minmax(0, 1fr) minmax(84px, auto); align-items: center; gap: 9px; min-height: 72px; padding: 8px 6px 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .setting-icon { display: grid; width: 22px; height: 22px; place-items: center; color: var(--accent); font-size: .85rem; font-weight: 750; }
 .setting-copy { display: grid; min-width: 0; gap: 3px; }
-.setting-copy strong { overflow: hidden; font-size: .68rem; font-weight: 720; text-overflow: ellipsis; white-space: nowrap; }
+.setting-copy strong { overflow: hidden; font-size: .78rem; font-weight: 720; text-overflow: ellipsis; white-space: nowrap; }
 .setting-copy span { overflow: hidden; color: var(--muted); font-size: .57rem; text-overflow: ellipsis; white-space: nowrap; }
 .setting-value { display: grid; justify-items: end; gap: 3px; }
-.setting-value > span { font-size: .7rem; font-variant-numeric: tabular-nums; font-weight: 700; }
-.setting-value small { color: var(--muted); font-size: .42rem; font-weight: 800; letter-spacing: .07em; text-align: right; }
+.setting-value > span { font-size: .78rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+.setting-value small { color: var(--muted); font-size: .49rem; font-weight: 800; letter-spacing: .07em; text-align: right; }
 .settings-empty { display: grid; min-height: 220px; place-content: center; gap: 5px; color: var(--muted); text-align: center; }
 .settings-empty strong { color: var(--ink); font-size: .78rem; }
 .settings-empty span { font-size: .62rem; }
