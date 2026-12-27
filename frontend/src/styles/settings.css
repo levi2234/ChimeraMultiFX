@@ -26,9 +26,9 @@
 .settings-sidebar nav button b { color: var(--muted); font-size: .95rem; font-weight: 450; }
 .settings-content { width: 100%; max-width: 1500px; min-width: 0; padding: 4px clamp(18px, 2.2vw, 34px) 14px; overflow-y: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
 .settings-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(18px, 2.4vw, 36px); align-content: start; min-width: 0; }
-.settings-group > header { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px; min-height: 56px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+.settings-group > header { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center; gap: 12px; min-height: 64px; margin-bottom: 8px; border-bottom: 1px solid var(--border); text-align: center; }
 .settings-group > header > span { flex: 0 0 auto; color: var(--violet); }
-.settings-group h3 { margin: 0; font-size: .88rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.settings-group h3 { margin: 0; font-size: 1.05rem; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
 .settings-group header p { margin: 3px 0 0; color: var(--muted); font-size: .61rem; }
 .setting-row { display: grid; grid-template-columns: 25px minmax(0, 1fr) minmax(84px, auto); align-items: center; gap: 9px; min-height: 72px; padding: 8px 6px 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .setting-icon { display: grid; width: 22px; height: 22px; place-items: center; color: var(--accent); font-size: .85rem; font-weight: 750; }
@@ -51,7 +51,8 @@
 .expression-calibration { min-width: 0; padding: 10px 0 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .expression-calibration-status { grid-column: 1 / -1; padding: 8px 0 2px; color: var(--muted); font-size: .55rem; }
 .expression-readout, .expression-live-stats, .expression-calibration-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.expression-readout strong { color: var(--ink); font-size: .76rem; }
+.expression-readout { justify-content: center; text-align: center; }
+.expression-readout strong { color: var(--ink); font-size: .98rem; font-weight: 850; letter-spacing: .06em; }
 .expression-live-stats { margin-top: 2px; color: var(--muted); font-size: .62rem; font-variant-numeric: tabular-nums; }
 .expression-live-stats strong { color: var(--ink); font-size: .68rem; }
 .expression-calibration-meta { margin-top: 5px; color: var(--muted); font-size: .58rem; font-variant-numeric: tabular-nums; }
@@ -66,8 +67,9 @@
 .expression-calibration-actions { display: flex; width: 100%; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
 .expression-calibration-actions .setting-action { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--ink); font-size: .58rem; }
 .expression-calibration-actions .setting-action:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
-.expression-calibration-actions > :is(.setting-action, .expression-reset) { flex: 1 1 100px; width: 100%; min-width: 0; max-width: 110px; height: 44px; min-height: 44px; padding: 0 8px; }
+.expression-calibration-actions > :is(.setting-action, .expression-reset, .expression-calibration-progress) { flex: 1 1 100px; width: 100%; min-width: 0; max-width: 110px; height: 44px; min-height: 44px; padding: 0 8px; }
 .expression-calibration-actions > .expression-reset { border: 1px solid var(--warm); border-radius: 5px; background: var(--warm); color: #241e18; font-size: .58rem; font-weight: 800; letter-spacing: .07em; }
+.expression-calibration-progress { display: grid; place-items: center; border: 1px solid var(--warm); border-radius: 5px; background: color-mix(in srgb, var(--warm) 22%, var(--surface)); color: var(--muted); font-size: .52rem; font-weight: 850; letter-spacing: .04em; text-align: center; }
 .expression-reset:hover { background: color-mix(in srgb, var(--warm) 88%, var(--ink)); color: #241e18; }
 .expression-calibration-note { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; color: var(--muted); font-size: .55rem; }
 .footswitch-test { display: grid; grid-column: 1 / -1; gap: 12px; padding: 12px 0 6px; }
@@ -115,7 +117,7 @@
   .settings-sidebar nav button strong { font-size: .52rem; letter-spacing: .025em; }
   .settings-sidebar .settings-category-icon svg { width: 15px; height: 15px; }
   .settings-group { grid-template-columns: minmax(0, 1fr); }
-  .settings-group > header { min-height: 47px; margin-bottom: 3px; }
+  .settings-group > header { min-height: 52px; margin-bottom: 3px; }
   .settings-group h3 { font-size: .68rem; }
   .settings-group header p { font-size: .55rem; }
   .setting-row { grid-template-columns: 22px minmax(0, 1fr) auto; min-height: 57px; gap: 7px; padding: 7px 0; }

@@ -354,16 +354,19 @@ export function SettingsSheet({
           const reading = expressionReadings[pedal];
           const calibration = calibrationDrafts[pedal] || { heel: null, toe: null };
           const raw = reading?.raw;
-          const calibrated = Number.isFinite(raw) && Number.isFinite(calibration.heel)
-            && Number.isFinite(calibration.toe) && Math.abs(calibration.toe - calibration.heel) >= 0.015;
+          const hasHeel = Number.isFinite(calibration.heel);
+          const hasToe = Number.isFinite(calibration.toe);
+          const hasCalibration = hasHeel && hasToe && Math.abs(calibration.toe - calibration.heel) >= 0.015;
+          const isCalibrating = (hasHeel || hasToe) && !hasCalibration;
+          const calibrated = Number.isFinite(raw) && hasCalibration;
           const position = calibrated
             ? Math.max(0, Math.min(1, (raw - calibration.heel) / (calibration.toe - calibration.heel)))
             : null;
-          return { pedal, reading, calibration, raw, calibrated, position, meter: position ?? raw ?? 0 };
+          return { pedal, reading, calibration, raw, calibrated, hasCalibration, isCalibrating, position, meter: position ?? raw ?? 0 };
         });
         return (
           <div class="expression-calibrations">
-            {pedals.map(({ pedal, reading, calibration, raw, calibrated, position, meter }) => (
+            {pedals.map(({ pedal, reading, calibration, raw, calibrated, hasCalibration, isCalibrating, position, meter }) => (
               <section class="expression-calibration" key={pedal} aria-labelledby={`expression-title-${pedal}`}>
                 <header class="expression-readout">
                   <strong id={`expression-title-${pedal}`}>EXPRESSION {pedal + 1}</strong>
@@ -380,7 +383,9 @@ export function SettingsSheet({
                 <div class="expression-calibration-actions">
                   <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'heel')}>HEEL</button>
                   <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'toe')}>TOE</button>
-                  <button type="button" class="expression-reset" onClick={() => resetExpressionCalibration(pedal)}>RESET</button>
+                  {hasCalibration
+                    ? <button type="button" class="expression-reset" onClick={() => resetExpressionCalibration(pedal)}>RESET</button>
+                    : isCalibrating && <span class="expression-calibration-progress" role="status">CALIBRATING…</span>}
                 </div>
               </section>
             ))}
