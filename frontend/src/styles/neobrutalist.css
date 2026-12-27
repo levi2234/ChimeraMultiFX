@@ -398,9 +398,14 @@
   padding: 12px 16px max(18px, env(safe-area-inset-bottom));
 }
 
-:root[data-style="neo-brutalist"] .settings-sheet .sheet-header,
 :root[data-style="neo-brutalist"] .settings-group > header {
   border-bottom: 2px solid var(--style-outline);
+}
+
+:root[data-style="neo-brutalist"] .settings-sheet .sheet-header {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 :root[data-style="neo-brutalist"] .settings-sidebar nav button.is-selected {

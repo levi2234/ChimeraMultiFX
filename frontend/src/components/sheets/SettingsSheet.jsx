@@ -491,6 +491,7 @@ export function SettingsSheet({
     >
       <div class="settings-workspace">
         <aside class="settings-sidebar">
+          <h2 class="settings-sidebar-title">Settings</h2>
           <label class="settings-search">
             <span aria-hidden="true">⌕</span>
             <input type="search" value={query} onInput={(event) => setQuery(event.currentTarget.value)} placeholder="Search settings" aria-label="Search settings" />

@@ -1,10 +1,14 @@
 .settings-sheet { display: flex; width: 100%; height: 100dvh; max-height: none; flex-direction: column; overflow: hidden; padding: max(12px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); border: 0; animation: settings-in .18s ease-out; }
 @keyframes settings-in { from { opacity: 0; transform: scale(.99); } }
-.settings-sheet .sheet-header { flex: 0 0 auto; align-items: center; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.settings-sheet .sheet-header { position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); right: max(28px, env(safe-area-inset-right)); display: grid; width: 44px; height: 44px; place-items: center; margin: 0; padding: 0; border: 0; }
+.settings-sheet .sheet-header > div:first-child { display: none; }
+.settings-sheet .sheet-header-actions { margin: 0; }
+.settings-sheet .sheet-close-button { width: 44px; height: 44px; }
 .settings-sheet .sheet-header small { color: var(--muted); }
 .settings-sheet .sheet-header h2 { margin: 0; font-size: 1.4rem; letter-spacing: -.025em; }
 .settings-workspace { display: grid; flex: 1 1 auto; grid-template-columns: 194px minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .settings-sidebar { min-width: 0; padding: 4px 16px 8px 0; overflow-y: auto; border-right: 1px solid var(--border); background: transparent; scrollbar-width: thin; }
+.settings-sidebar-title { margin: 0 0 14px; color: var(--ink); font-size: 1.12rem; font-weight: 850; letter-spacing: .045em; line-height: 1.15; text-transform: uppercase; }
 .settings-search { display: grid; grid-template-columns: 23px minmax(0, 1fr); align-items: center; height: 38px; margin: 0 0 14px; padding: 0 8px; border: 0; border-bottom: 1px solid var(--border); color: var(--muted); }
 .settings-search:focus-within { border-color: var(--violet); color: var(--violet); }
 .settings-search > span { font-size: 1rem; }
@@ -103,8 +107,6 @@
 
 @media (max-width: 560px) {
   .settings-sheet { padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-  .settings-sheet .sheet-header { margin-bottom: 8px; padding-bottom: 6px; }
-  .settings-sheet .sheet-header h2 { font-size: 1.28rem; }
   .settings-workspace { grid-template-rows: auto minmax(0, 1fr); }
   .settings-sidebar { padding-bottom: 6px; }
   .settings-search { width: 100%; height: 34px; margin-bottom: 5px; }
