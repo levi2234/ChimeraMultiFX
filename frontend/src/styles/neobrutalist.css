@@ -354,8 +354,7 @@
 
 :root[data-style="neo-brutalist"] .parameter-switch-options button,
 :root[data-style="neo-brutalist"] .parameter-footswitches button,
-:root[data-style="neo-brutalist"] .parameter-expression button,
-:root[data-style="neo-brutalist"] .expression-reset {
+:root[data-style="neo-brutalist"] .parameter-expression button {
   min-height: 36px;
   border: 2px solid var(--style-outline);
   border-radius: 3px;
@@ -478,10 +477,25 @@
 }
 
 :root[data-style="neo-brutalist"] .footswitch-test-key {
-  min-height: 112px;
+  min-height: 154px;
+  padding: 10px 8px;
   border: 2px solid var(--style-outline);
   border-radius: 3px;
   box-shadow: 3px 3px 0 var(--style-shadow);
+}
+
+:root[data-style="neo-brutalist"] .footswitch-switch {
+  border-color: var(--style-outline);
+  box-shadow: 0 5px 0 var(--style-shadow), 0 8px 12px #00000024, inset 0 2px 3px #ffffff70;
+}
+
+:root[data-style="neo-brutalist"] .footswitch-test-key.is-pressed .footswitch-switch {
+  box-shadow: 0 1px 0 var(--style-shadow), 0 2px 4px #00000024, inset 0 3px 6px #00000018;
+}
+
+:root[data-style="neo-brutalist"] .expression-pedal-rocker-shape {
+  stroke: var(--style-outline);
+  stroke-width: 3.5;
 }
 
 :root[data-style="neo-brutalist"] .cortex-topic-option,
@@ -623,8 +637,7 @@
 }
 
 :root[data-style="neo-brutalist"] .patch-remove,
-:root[data-style="neo-brutalist"] .parameter-expression button,
-:root[data-style="neo-brutalist"] .expression-reset {
+:root[data-style="neo-brutalist"] .parameter-expression button {
   box-shadow: none;
 }
 

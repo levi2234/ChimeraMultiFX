@@ -35,6 +35,25 @@ function SettingRow({ icon, title, description, value, status, control, disabled
   );
 }
 
+function ExpressionPedalVisual({ number, raw, calibrated, meter }) {
+  const level = Number.isFinite(meter) ? Math.max(0, Math.min(1, meter)) : 0;
+  const angle = (level - 0.5) * 16;
+  const positionText = calibrated ? `position ${Math.round(level * 100)} percent` : `raw level ${Math.round(level * 100)} percent`;
+
+  return (
+    <div class={`expression-pedal-visual${raw == null ? ' is-waiting' : ''}`} role="img" aria-label={`Expression pedal ${number}, ${raw == null ? 'waiting for Daisy' : positionText}`}>
+      <svg viewBox="0 0 320 116" aria-hidden="true" focusable="false">
+        <path class="expression-pedal-base" d="M48 101H272" />
+        <path class="expression-pedal-support" d="m145 101 15-19 15 19" />
+        <g class="expression-pedal-rocker" transform={`rotate(${angle} 160 82)`}>
+          <path class="expression-pedal-rocker-shape" d="M58 73 73 62Q77 59 84 59H236Q243 59 249 66L262 73Q263 82 254 82H74Q65 82 58 73Z" />
+        </g>
+        <circle class="expression-pedal-hinge" cx="160" cy="82" r="5" />
+      </svg>
+    </div>
+  );
+}
+
 function formatUptime(milliseconds) {
   if (!Number.isFinite(milliseconds)) return 'Unavailable';
   const totalMinutes = Math.floor(milliseconds / 60000);
@@ -348,24 +367,24 @@ export function SettingsSheet({
               <section class="expression-calibration" key={pedal} aria-labelledby={`expression-title-${pedal}`}>
                 <header class="expression-readout">
                   <strong id={`expression-title-${pedal}`}>EXPRESSION {pedal + 1}</strong>
-                  <span>{raw == null ? 'Waiting for Daisy' : `${(raw * 3.0).toFixed(2)} V · ${(raw * 100).toFixed(1)}% ADC`}</span>
                 </header>
-                <div class="expression-meter" role="meter" aria-label={`Expression ${pedal + 1} ${calibrated ? 'travel' : 'ADC level'}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(meter * 100)}>
-                  <span style={{ width: `${meter * 100}%` }} />
+                <ExpressionPedalVisual number={pedal + 1} raw={raw} calibrated={calibrated} meter={meter} />
+                <div class="expression-live-stats">
+                  <strong>{calibrated ? `Position ${(position * 100).toFixed(0)}%` : raw == null ? 'Waiting for Daisy' : `Raw ${(raw * 100).toFixed(1)}%`}</strong>
+                  <span>{raw == null ? '—' : `${(raw * 3.0).toFixed(2)} V · ADC ${reading?.adc ?? '—'}`}</span>
                 </div>
                 <div class="expression-calibration-meta">
-                  <span>{calibrated ? `Position ${(position * 100).toFixed(0)}%` : 'Capture heel and toe'}</span>
-                  <span>{Number.isFinite(calibration.heel) ? `Heel ${(calibration.heel * 100).toFixed(1)}%` : 'Heel —'} · {Number.isFinite(calibration.toe) ? `Toe ${(calibration.toe * 100).toFixed(1)}%` : 'Toe —'}</span>
+                  <span>{Number.isFinite(calibration.heel) ? `Heel ${(calibration.heel * 100).toFixed(1)}%` : 'Heel —'}</span>
+                  <span>{Number.isFinite(calibration.toe) ? `Toe ${(calibration.toe * 100).toFixed(1)}%` : 'Toe —'}</span>
                 </div>
                 <div class="expression-calibration-actions">
                   <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'heel')}>HEEL</button>
                   <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'toe')}>TOE</button>
                   <button type="button" class="expression-reset" onClick={() => resetExpressionCalibration(pedal)}>RESET</button>
                 </div>
-                {Number.isFinite(reading?.adc) && <div class="expression-calibration-note">ADC {reading.adc}</div>}
               </section>
             ))}
-            <div class="expression-calibration-status" role="status">{expressionError || calibrationMessage || 'Move each pedal to heel and toe, then capture both ends.'}</div>
+            {(expressionError || calibrationMessage) && <div class="expression-calibration-status" role="status">{expressionError || calibrationMessage}</div>}
           </div>
         );
       })(),
@@ -392,11 +411,13 @@ export function SettingsSheet({
               {Array.from({ length: 4 }, (_, button) => {
                 const pressed = available && Boolean(pressedMask & (1 << button));
                 return (
-                  <div class={`footswitch-test-key${pressed ? ' is-pressed' : ''}`} aria-label={`Footswitch ${button + 1}: ${pressed ? 'pressed' : 'released'}`} key={button}>
-                    <span class="footswitch-test-led" aria-hidden="true" />
-                    <strong>{button + 1}</strong>
+                  <div class={`footswitch-test-key${pressed ? ' is-pressed' : ''}${available ? '' : ' is-unavailable'}`} role="img" aria-label={`Footswitch ${button + 1}: ${pressed ? 'pressed' : available ? 'released' : 'unavailable'}`} key={button}>
+                    <span class="footswitch-switch" aria-hidden="true">
+                      <span class="footswitch-test-led" />
+                      <strong>{button + 1}</strong>
+                    </span>
                     <span>FOOTSWITCH</span>
-                    <small>{pressed ? 'PRESSED' : available ? 'READY' : '—'}</small>
+                    <small>{pressed ? 'PRESSED' : available ? 'READY' : 'NO SIGNAL'}</small>
                   </div>
                 );
               })}

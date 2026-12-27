@@ -1,12 +1,12 @@
 .touch-app { display: grid; grid-template-rows: 88px 50px minmax(0, 1fr); height: 100dvh; overflow: hidden; background: transparent; }
-.app-header { position: relative; z-index: 20; display: flex; align-items: center; gap: 22px; min-width: 0; padding: 10px 29px 8px; border-bottom: 1px solid var(--border); }
-.brand-mark { display: flex; align-items: baseline; flex: 0 0 76px; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 4rem; font-weight: 800; line-height: .82; letter-spacing: -.12em; cursor: pointer; }
+.app-header { --brand-mark-size: 4rem; position: relative; z-index: 20; display: flex; align-items: center; gap: 22px; min-width: 0; padding: 10px 29px 8px; border-bottom: 1px solid var(--border); }
+.brand-mark { display: flex; align-items: baseline; flex: 0 0 76px; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: var(--brand-mark-size); font-weight: 800; line-height: .82; letter-spacing: -.12em; cursor: pointer; }
 .brand-mark span { color: var(--accent); }
 .brand-mark:hover span, .brand-mark.is-active span { color: var(--violet); }
 .brand-mark:focus-visible { border-radius: 5px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 25%, transparent); }
 .brand-copy { flex: 1 1 auto; min-width: 0; }
 .brand-copy small { display: block; color: var(--muted); font-size: .76rem; font-weight: 500; letter-spacing: .42em; }
-.brand-copy h1 { width: 100%; max-width: none; margin: 0; overflow: hidden; font-size: clamp(1.4rem, 1.75vw, 2rem); font-weight: 500; line-height: 1; letter-spacing: .12em; text-overflow: ellipsis; white-space: nowrap; }
+.brand-copy h1 { width: 100%; max-width: none; margin: 0; overflow: hidden; font-size: var(--brand-mark-size); font-weight: 800; line-height: .82; letter-spacing: -.04em; text-overflow: ellipsis; white-space: nowrap; }
 .header-status { display: flex; height: 49px; align-items: stretch; margin-left: auto; overflow: hidden; border: 1px solid var(--border); border-radius: 19px; background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 1px 2px #00000012; font-size: .71rem; font-weight: 700; }
 .transport, .status-readout { display: flex; align-items: center; padding: 0 16px; border-right: 1px solid var(--border); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .transport { gap: 7px; }
