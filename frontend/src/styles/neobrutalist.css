@@ -402,6 +402,34 @@
   border-bottom: 2px solid var(--style-outline);
 }
 
+:root[data-style="neo-brutalist"] .settings-input-section > h4 {
+  border-bottom-width: 2px;
+  border-color: color-mix(in srgb, var(--style-outline) 52%, transparent);
+  color: var(--ink);
+}
+
+:root[data-style="neo-brutalist"] .settings-subgroup-heading {
+  border-bottom-width: 2px;
+  border-color: color-mix(in srgb, var(--style-outline) 52%, transparent);
+  color: var(--ink);
+}
+
+:root[data-style="neo-brutalist"] .settings-input-section .footswitch-test-key {
+  min-height: 104px;
+  padding: 5px;
+  box-shadow: 2px 2px 0 var(--style-shadow);
+}
+
+:root[data-style="neo-brutalist"] .audio-jack-body {
+  stroke: var(--style-outline);
+  stroke-width: 3;
+}
+
+:root[data-style="neo-brutalist"] .audio-jack-bezel {
+  stroke: var(--style-outline);
+  stroke-width: 2.5;
+}
+
 :root[data-style="neo-brutalist"] .settings-sheet .sheet-header {
   margin: 0;
   padding: 0;

@@ -10,6 +10,7 @@ function SettingsCategoryIcon({ type }) {
     system: <><rect x="7" y="7" width="10" height="10" rx="2" /><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></>,
     maintenance: <><path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-3-3z" /></>,
     expression: <><path d="M3 12h4l2-6 4 12 3-8 2 2h3" /></>,
+    inputs: <><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><path d="M6 8.5v8a3 3 0 0 0 6 0v-3a3 3 0 0 1 6 0v2" /></>,
     interface: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>,
     footswitches: <><rect x="3" y="4" width="18" height="16" rx="4" /><circle cx="8" cy="12" r="2" /><circle cx="16" cy="12" r="2" /></>,
     storage: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7" /></>,
@@ -19,19 +20,22 @@ function SettingsCategoryIcon({ type }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[type]}</svg>;
 }
 
-function SettingRow({ icon, title, description, value, status, control, disabled = false }) {
+function SettingRow({ group, icon, title, description, value, status, control, disabled = false }) {
   return (
-    <div class={`setting-row${disabled ? ' is-disabled' : ''}`}>
-      <span class="setting-icon" aria-hidden="true">{icon}</span>
-      <div class="setting-copy">
-        <strong>{title}</strong>
-        {description && <span>{description}</span>}
+    <>
+      {group && <h4 class="settings-subgroup-heading">{group}</h4>}
+      <div class={`setting-row${disabled ? ' is-disabled' : ''}`}>
+        <span class="setting-icon" aria-hidden="true">{icon}</span>
+        <div class="setting-copy">
+          <strong>{title}</strong>
+          {description && <span>{description}</span>}
+        </div>
+        <div class="setting-value">
+          {control || <span>{value}</span>}
+          {status && <small>{status}</small>}
+        </div>
       </div>
-      <div class="setting-value">
-        {control || <span>{value}</span>}
-        {status && <small>{status}</small>}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -50,6 +54,21 @@ function ExpressionPedalVisual({ number, raw, calibrated, meter }) {
         </g>
         <circle class="expression-pedal-hinge" cx="160" cy="82" r="5" />
       </svg>
+    </div>
+  );
+}
+
+function AudioJackPort({ label }) {
+  return (
+    <div class="audio-jack-port" role="img" aria-label={`${label} audio jack socket`}>
+      <svg viewBox="0 0 112 74" aria-hidden="true" focusable="false">
+        <path class="audio-jack-body" d="M17 17h78q8 0 8 8v27q0 8-8 8H17q-8 0-8-8V25q0-8 8-8Z" />
+        <path class="audio-jack-bezel" d="M31 22h50q8 0 8 8v17q0 8-8 8H31q-8 0-8-8V30q0-8 8-8Z" />
+        <ellipse class="audio-jack-socket" cx="56" cy="38.5" rx="17" ry="16" />
+        <ellipse class="audio-jack-contact" cx="56" cy="38.5" rx="7" ry="8" />
+        <path class="audio-jack-highlight" d="M36 26h40" />
+      </svg>
+      <span>{label}</span>
     </div>
   );
 }
@@ -128,7 +147,7 @@ export function SettingsSheet({
   onClose,
 }) {
   const requestConfirm = useConfirmDialog();
-  const [selectedSection, setSelectedSection] = useState('system');
+  const [selectedSection, setSelectedSection] = useState('inputs');
   const [query, setQuery] = useState('');
   const [system, setSystem] = useState(null);
   const [systemError, setSystemError] = useState('');
@@ -159,7 +178,7 @@ export function SettingsSheet({
   }, []);
 
   useEffect(() => {
-    if (selectedSection !== 'footswitches') return undefined;
+    if (selectedSection !== 'inputs') return undefined;
     let active = true;
     let timer;
     const poll = async () => {
@@ -182,7 +201,7 @@ export function SettingsSheet({
   }, [selectedSection]);
 
   useEffect(() => {
-    if (selectedSection !== 'expression') return undefined;
+    if (selectedSection !== 'inputs') return undefined;
     let active = true;
     let timer;
     const poll = async () => {
@@ -319,6 +338,93 @@ export function SettingsSheet({
   const daisySd = storage.daisy_sd || {};
   const wifi = system?.wifi || {};
 
+  const expressionContent = (() => {
+    const pedals = [0, 1].map((pedal) => {
+      const reading = expressionReadings[pedal];
+      const calibration = calibrationDrafts[pedal] || { heel: null, toe: null };
+      const raw = reading?.raw;
+      const hasHeel = Number.isFinite(calibration.heel);
+      const hasToe = Number.isFinite(calibration.toe);
+      const hasCalibration = hasHeel && hasToe && Math.abs(calibration.toe - calibration.heel) >= 0.015;
+      const isCalibrating = (hasHeel || hasToe) && !hasCalibration;
+      const calibrated = Number.isFinite(raw) && hasCalibration;
+      const position = calibrated
+        ? Math.max(0, Math.min(1, (raw - calibration.heel) / (calibration.toe - calibration.heel)))
+        : null;
+      return { pedal, reading, calibration, raw, calibrated, hasCalibration, isCalibrating, position, meter: position ?? raw ?? 0 };
+    });
+    return (
+      <div class="expression-calibrations">
+        {pedals.map(({ pedal, reading, calibration, raw, calibrated, hasCalibration, isCalibrating, position, meter }) => (
+          <section class="expression-calibration" key={pedal} aria-labelledby={`expression-title-${pedal}`}>
+            <header class="expression-readout">
+              <strong id={`expression-title-${pedal}`}>EXPRESSION {pedal + 1}</strong>
+            </header>
+            <ExpressionPedalVisual number={pedal + 1} raw={raw} calibrated={calibrated} meter={meter} />
+            <div class="expression-live-stats">
+              <strong>{calibrated ? `Position ${(position * 100).toFixed(0)}%` : raw == null ? 'Waiting for Daisy' : `Raw ${(raw * 100).toFixed(1)}%`}</strong>
+              <span>{raw == null ? '—' : `${(raw * 3.0).toFixed(2)} V · ADC ${reading?.adc ?? '—'}`}</span>
+            </div>
+            <div class="expression-calibration-meta">
+              <span>{Number.isFinite(calibration.heel) ? `Heel ${(calibration.heel * 100).toFixed(1)}%` : 'Heel —'}</span>
+              <span>{Number.isFinite(calibration.toe) ? `Toe ${(calibration.toe * 100).toFixed(1)}%` : 'Toe —'}</span>
+            </div>
+            <div class="expression-calibration-actions">
+              <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'heel')}>HEEL</button>
+              <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'toe')}>TOE</button>
+              {hasCalibration
+                ? <button type="button" class="expression-reset" onClick={() => resetExpressionCalibration(pedal)}>RESET</button>
+                : isCalibrating && <span class="expression-calibration-progress" role="status">CALIBRATING…</span>}
+            </div>
+          </section>
+        ))}
+        {(expressionError || calibrationMessage) && <div class="expression-calibration-status" role="status">{expressionError || calibrationMessage}</div>}
+      </div>
+    );
+  })();
+
+  const footswitchContent = (() => {
+    const pressedMask = Number(footswitchStatus?.pressedMask || 0);
+    const available = footswitchStatus?.available === true;
+    const consecutiveErrors = Number(footswitchStatus?.consecutiveErrors || 0);
+    const readErrors = Number(footswitchStatus?.readErrors || 0);
+    const message = !footswitchStatus
+      ? (footswitchError || 'Checking footswitch connection…')
+      : !available
+        ? 'Footswitch input is unavailable. Check the switch expander connection.'
+        : consecutiveErrors > 0
+          ? `Footswitch bus is failing · ${consecutiveErrors} consecutive read errors`
+          : readErrors > 0
+            ? `Footswitches responding · ${readErrors} read errors since ESP32 start`
+            : 'Input online · Press each physical switch to confirm it responds.';
+    return (
+      <div class="footswitch-test">
+        <div class="footswitch-test-grid">
+          {Array.from({ length: 4 }, (_, button) => {
+            const pressed = available && Boolean(pressedMask & (1 << button));
+            return (
+              <div class={`footswitch-test-key${pressed ? ' is-pressed' : ''}${available ? '' : ' is-unavailable'}`} role="img" aria-label={`Footswitch ${button + 1}: ${pressed ? 'pressed' : available ? 'released' : 'unavailable'}`} key={button}>
+                <span class="footswitch-switch" aria-hidden="true">
+                  <span class="footswitch-test-led" />
+                  <strong>{button + 1}</strong>
+                </span>
+                <span>FOOTSWITCH</span>
+                <small>{pressed ? 'PRESSED' : available ? 'READY' : 'NO SIGNAL'}</small>
+              </div>
+            );
+          })}
+        </div>
+        <div class={`footswitch-test-status${available && consecutiveErrors === 0 ? ' is-online' : ''}${consecutiveErrors > 0 ? ' has-errors' : ''}`} role="status">
+          <span class="footswitch-test-status-led" aria-hidden="true" />
+          {message}
+        </div>
+        {footswitchStatus && <div class="footswitch-test-detail">
+          {`Successful reads ${footswitchStatus.successfulReads ?? 0} · Failures ${readErrors} · Latest: ${describeFootswitchReadError(Number(footswitchStatus.lastErrorCode || 0))}`}
+        </div>}
+      </div>
+    );
+  })();
+
   const sections = [
     {
       id: 'system', icon: 'system', title: 'System', description: 'Live device and bridge health',
@@ -348,95 +454,32 @@ export function SettingsSheet({
       ],
     },
     {
-      id: 'expression', icon: 'expression', title: 'Expression', description: 'Live inputs and travel calibration', settings: [],
-      content: (() => {
-        const pedals = [0, 1].map((pedal) => {
-          const reading = expressionReadings[pedal];
-          const calibration = calibrationDrafts[pedal] || { heel: null, toe: null };
-          const raw = reading?.raw;
-          const hasHeel = Number.isFinite(calibration.heel);
-          const hasToe = Number.isFinite(calibration.toe);
-          const hasCalibration = hasHeel && hasToe && Math.abs(calibration.toe - calibration.heel) >= 0.015;
-          const isCalibrating = (hasHeel || hasToe) && !hasCalibration;
-          const calibrated = Number.isFinite(raw) && hasCalibration;
-          const position = calibrated
-            ? Math.max(0, Math.min(1, (raw - calibration.heel) / (calibration.toe - calibration.heel)))
-            : null;
-          return { pedal, reading, calibration, raw, calibrated, hasCalibration, isCalibrating, position, meter: position ?? raw ?? 0 };
-        });
-        return (
-          <div class="expression-calibrations">
-            {pedals.map(({ pedal, reading, calibration, raw, calibrated, hasCalibration, isCalibrating, position, meter }) => (
-              <section class="expression-calibration" key={pedal} aria-labelledby={`expression-title-${pedal}`}>
-                <header class="expression-readout">
-                  <strong id={`expression-title-${pedal}`}>EXPRESSION {pedal + 1}</strong>
-                </header>
-                <ExpressionPedalVisual number={pedal + 1} raw={raw} calibrated={calibrated} meter={meter} />
-                <div class="expression-live-stats">
-                  <strong>{calibrated ? `Position ${(position * 100).toFixed(0)}%` : raw == null ? 'Waiting for Daisy' : `Raw ${(raw * 100).toFixed(1)}%`}</strong>
-                  <span>{raw == null ? '—' : `${(raw * 3.0).toFixed(2)} V · ADC ${reading?.adc ?? '—'}`}</span>
-                </div>
-                <div class="expression-calibration-meta">
-                  <span>{Number.isFinite(calibration.heel) ? `Heel ${(calibration.heel * 100).toFixed(1)}%` : 'Heel —'}</span>
-                  <span>{Number.isFinite(calibration.toe) ? `Toe ${(calibration.toe * 100).toFixed(1)}%` : 'Toe —'}</span>
-                </div>
-                <div class="expression-calibration-actions">
-                  <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'heel')}>HEEL</button>
-                  <button type="button" class="setting-action" disabled={raw == null} onClick={() => captureExpressionEnd(pedal, 'toe')}>TOE</button>
-                  {hasCalibration
-                    ? <button type="button" class="expression-reset" onClick={() => resetExpressionCalibration(pedal)}>RESET</button>
-                    : isCalibrating && <span class="expression-calibration-progress" role="status">CALIBRATING…</span>}
-                </div>
-              </section>
-            ))}
-            {(expressionError || calibrationMessage) && <div class="expression-calibration-status" role="status">{expressionError || calibrationMessage}</div>}
-          </div>
-        );
-      })(),
-    },
-    {
-      id: 'footswitches', icon: 'footswitches', title: 'Footswitches', description: 'Test the four hardware switches', settings: [],
-      content: (() => {
-        const pressedMask = Number(footswitchStatus?.pressedMask || 0);
-        const available = footswitchStatus?.available === true;
-        const consecutiveErrors = Number(footswitchStatus?.consecutiveErrors || 0);
-        const readErrors = Number(footswitchStatus?.readErrors || 0);
-        const message = !footswitchStatus
-          ? (footswitchError || 'Checking footswitch connection…')
-          : !available
-            ? 'Footswitch input is unavailable. Check the switch expander connection.'
-            : consecutiveErrors > 0
-              ? `Footswitch bus is failing · ${consecutiveErrors} consecutive read errors`
-              : readErrors > 0
-                ? `Footswitches responding · ${readErrors} read errors since ESP32 start`
-              : 'Input online · Press each physical switch to confirm it responds.';
-        return (
-          <div class="footswitch-test">
-            <div class="footswitch-test-grid">
-              {Array.from({ length: 4 }, (_, button) => {
-                const pressed = available && Boolean(pressedMask & (1 << button));
-                return (
-                  <div class={`footswitch-test-key${pressed ? ' is-pressed' : ''}${available ? '' : ' is-unavailable'}`} role="img" aria-label={`Footswitch ${button + 1}: ${pressed ? 'pressed' : available ? 'released' : 'unavailable'}`} key={button}>
-                    <span class="footswitch-switch" aria-hidden="true">
-                      <span class="footswitch-test-led" />
-                      <strong>{button + 1}</strong>
-                    </span>
-                    <span>FOOTSWITCH</span>
-                    <small>{pressed ? 'PRESSED' : available ? 'READY' : 'NO SIGNAL'}</small>
-                  </div>
-                );
-              })}
+      id: 'inputs', icon: 'inputs', title: 'Inputs', description: 'Expression pedals, footswitches, and audio jacks', settings: [],
+      content: (
+        <div class="settings-input-panels">
+          <section class="settings-input-section" aria-labelledby="settings-expression-heading">
+            <h4 id="settings-expression-heading">Expression</h4>
+            {expressionContent}
+          </section>
+          <section class="settings-input-section" aria-labelledby="settings-footswitch-heading">
+            <h4 id="settings-footswitch-heading">Footswitches</h4>
+            {footswitchContent}
+          </section>
+          <section class="settings-input-section settings-audio-jacks" aria-labelledby="settings-audio-jacks-heading">
+            <h4 id="settings-audio-jacks-heading">Audio jacks</h4>
+            <div class="audio-jack-groups">
+              <div class="audio-jack-group">
+                <strong>INPUT</strong>
+                <div><AudioJackPort label="IN 1" /><AudioJackPort label="IN 2" /></div>
+              </div>
+              <div class="audio-jack-group">
+                <strong>OUTPUT</strong>
+                <div><AudioJackPort label="OUT 1" /><AudioJackPort label="OUT 2" /></div>
+              </div>
             </div>
-            <div class={`footswitch-test-status${available && consecutiveErrors === 0 ? ' is-online' : ''}${consecutiveErrors > 0 ? ' has-errors' : ''}`} role="status">
-              <span class="footswitch-test-status-led" aria-hidden="true" />
-              {message}
-            </div>
-            {footswitchStatus && <div class="footswitch-test-detail">
-              {`Successful reads ${footswitchStatus.successfulReads ?? 0} · Failures ${readErrors} · Latest: ${describeFootswitchReadError(Number(footswitchStatus.lastErrorCode || 0))}`}
-            </div>}
-          </div>
-        );
-      })(),
+          </section>
+        </div>
+      ),
     },
     {
       id: 'interface', icon: 'interface', title: 'Interface', description: 'Preferences stored only in this browser',
@@ -479,13 +522,25 @@ export function SettingsSheet({
       ],
     },
   ];
+  const sectionsById = Object.fromEntries(sections.map((section) => [section.id, section]));
+  const mergedSystemSettings = [
+    ...sectionsById.system.settings,
+    ...sectionsById.maintenance.settings.map((setting, index) => ({ ...setting, group: index === 0 ? 'Maintenance' : undefined })),
+    ...sectionsById.storage.settings.map((setting, index) => ({ ...setting, group: index === 0 ? 'Storage' : undefined })),
+  ];
+  const menuSections = [
+    sectionsById.inputs,
+    sectionsById.interface,
+    { ...sectionsById.system, settings: mergedSystemSettings },
+    sectionsById.about,
+  ];
   const normalizedQuery = query.trim().toLowerCase();
   const visibleSections = normalizedQuery
-    ? sections.map((section) => ({
+    ? menuSections.map((section) => ({
       ...section,
-      settings: section.settings.filter((setting) => `${setting.title} ${setting.description || ''}`.toLowerCase().includes(normalizedQuery)),
+      settings: section.settings.filter((setting) => `${setting.group || ''} ${setting.title} ${setting.description || ''}`.toLowerCase().includes(normalizedQuery)),
     })).filter((section) => section.settings.length || (section.content && `${section.title} ${section.description || ''}`.toLowerCase().includes(normalizedQuery)))
-    : sections.filter((section) => section.id === selectedSection);
+    : menuSections.filter((section) => section.id === selectedSection);
 
   return (
     <Sheet
@@ -502,7 +557,7 @@ export function SettingsSheet({
             <input type="search" value={query} onInput={(event) => setQuery(event.currentTarget.value)} placeholder="Search settings" aria-label="Search settings" />
           </label>
           <nav aria-label="Settings categories">
-            {sections.map((section) => (
+            {menuSections.map((section) => (
               <button
                 type="button"
                 class={section.id === selectedSection && !normalizedQuery ? 'is-selected' : ''}
@@ -520,7 +575,7 @@ export function SettingsSheet({
         <div class="settings-content">
           {systemError && <div class="settings-alert" role="status">{systemError}</div>}
           {visibleSections.map((section) => (
-            <section class="settings-group" aria-labelledby={`${section.id}-settings-title`} key={section.id}>
+            <section class={`settings-group${section.id === 'inputs' ? ' settings-input-group' : ''}`} aria-labelledby={`${section.id}-settings-title`} key={section.id}>
               <header><span class="settings-category-icon"><SettingsCategoryIcon type={section.icon} /></span><div><h3 id={`${section.id}-settings-title`}>{section.title}</h3></div></header>
               {section.settings.map((setting) => <SettingRow {...setting} key={setting.title} />)}
               {section.content}

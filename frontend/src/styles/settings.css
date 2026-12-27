@@ -45,6 +45,7 @@
 .setting-row.is-disabled .setting-icon, .setting-row.is-disabled .setting-copy { opacity: .52; }
 .setting-value .custom-select { min-width: 112px; }
 .setting-value .custom-select-trigger { min-height: 32px; padding: 0 8px; border-radius: 5px; background: transparent; font-size: .61rem; font-weight: 700; }
+.settings-subgroup-heading { grid-column: 1 / -1; margin: 13px 0 0; padding: 7px 0 5px; border-bottom: 1px solid color-mix(in srgb, var(--border) 64%, transparent); color: var(--muted); font-size: .64rem; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
 .setting-action { min-width: 84px; min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--ink); font-size: .53rem; font-weight: 820; letter-spacing: .07em; }
 .setting-action:hover:not(:disabled) { border-color: var(--violet); }
 .expression-calibrations { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
@@ -90,6 +91,32 @@
 .footswitch-test-status.is-online { color: var(--ink); }
 .footswitch-test-status.has-errors { color: var(--danger); }
 .footswitch-test-detail { color: var(--muted); font-size: .52rem; font-variant-numeric: tabular-nums; }
+.settings-group.settings-input-group > header { min-height: 42px; margin-bottom: 2px; }
+.settings-input-panels { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; }
+.settings-input-section { min-width: 0; }
+.settings-input-section > h4 { display: flex; align-items: center; justify-content: center; min-height: 31px; margin: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 64%, transparent); color: var(--muted); font-size: .65rem; font-weight: 850; letter-spacing: .1em; text-align: center; text-transform: uppercase; }
+.settings-input-section .expression-calibrations { gap: 0 24px; }
+.settings-input-section .expression-calibration { padding-top: 6px; }
+.settings-input-section .expression-pedal-visual { height: 84px; }
+.settings-input-section .expression-calibration-actions { margin-top: 7px; }
+.settings-input-section .expression-calibration-actions > :is(.setting-action, .expression-reset, .expression-calibration-progress) { height: 38px; min-height: 38px; }
+.settings-input-section .footswitch-test { gap: 7px; padding: 7px 0 2px; }
+.settings-input-section .footswitch-test-grid { gap: 8px; }
+.settings-input-section .footswitch-test-key { min-height: 104px; gap: 4px; padding: 5px; }
+.settings-input-section .footswitch-switch { width: 52px; height: 52px; border-width: 4px; }
+.settings-input-section .footswitch-switch > strong { font-size: 1.1rem; }
+.audio-jack-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding-top: 8px; }
+.settings-audio-jacks { grid-column: 1 / -1; }
+.audio-jack-group { display: flex; align-items: center; justify-content: center; gap: clamp(14px, 3vw, 38px); min-width: 0; }
+.audio-jack-group > strong { color: var(--muted); font-size: .58rem; font-weight: 850; letter-spacing: .12em; }
+.audio-jack-group > div { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.audio-jack-port { display: grid; justify-items: center; gap: 1px; color: var(--muted); font-size: .48rem; font-weight: 850; letter-spacing: .06em; }
+.audio-jack-port svg { display: block; width: 68px; height: 46px; overflow: visible; }
+.audio-jack-body { fill: color-mix(in srgb, var(--border) 18%, var(--surface)); stroke: var(--ink); stroke-width: 2.5; }
+.audio-jack-bezel { fill: var(--surface-2); stroke: var(--border); stroke-width: 2; }
+.audio-jack-socket { fill: var(--ink); stroke: var(--border); stroke-width: 2; }
+.audio-jack-contact { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.audio-jack-highlight { fill: none; stroke: color-mix(in srgb, var(--surface) 70%, transparent); stroke-linecap: round; stroke-width: 2; }
 :root[data-density="compact"] .expression-calibration { padding-block: 8px 5px; }
 :root[data-density="compact"] .settings-sidebar nav button { min-height: 38px; }
 :root[data-density="compact"] .setting-row { min-height: 54px; padding-block: 6px; }
@@ -138,4 +165,6 @@
   .expression-calibration-note { font-size: .5rem; }
   .footswitch-test-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .footswitch-test-key { min-height: 126px; }
+  .audio-jack-groups { gap: 8px; }
+  .audio-jack-group { flex-direction: column; gap: 2px; }
 }
